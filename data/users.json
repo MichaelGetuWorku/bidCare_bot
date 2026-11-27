@@ -1,0 +1,19 @@
+{
+  "6301096715": {
+    "name": "Soul",
+    "phone": "+251717973321",
+    "username": "Isgoblin",
+    "registered_at": "2026-11-27",
+    "balance": "470.00",
+    "orders": [],
+    "bids": [
+      {
+        "draw_id": 1001,
+        "draw": "Luxury Perfume 100 ml",
+        "amount": "0.03",
+        "fee": "30.00",
+        "placed_at": "2026-11-27 07:29"
+      }
+    ]
+  }
+}
