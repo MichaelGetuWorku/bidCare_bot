@@ -1,0 +1,188 @@
+"""Bot-level translations: English (en) and Amharic (am).
+
+Every piece of interface text lives here as (key, English, Amharic).
+Use t("key", lang, name=value) to get text; a missing Amharic string falls
+back to English. Item names and descriptions come from the API (it receives
+the user's language), so they are not in this file.
+
+NOTE: have a native Amharic speaker review the "am" column before launch.
+"""
+import re
+
+import storage
+
+LANGS = ("en", "am")
+DEFAULT = "en"
+LANG_LABELS = {"en": "🇬🇧 English", "am": "🇪🇹 አማርኛ"}
+MENU_KEYS = ("btn_profile", "btn_my_bids", "btn_new_bids", "btn_draws", "btn_how", "btn_language")
+
+_T = [
+    # ---- bottom menu buttons ----
+    ("btn_register", "📝 Register", "📝 ተመዝገብ"),
+    ("btn_profile", "👤 Profile", "👤 መገለጫ"),
+    ("btn_my_bids", "🎯 My Bids", "🎯 የእኔ ጨረታዎች"),
+    ("btn_new_bids", "🆕 New Bids Available", "🆕 አዲስ ጨረታዎች"),
+    ("btn_draws", "🏆 Draws", "🏆 ዕጣዎች"),
+    ("btn_how", "ℹ️ How it works", "ℹ️ እንዴት ይሰራል"),
+    ("btn_language", "🌐 Language", "🌐 ቋንቋ"),
+    ("btn_share", "📱 Share my contact", "📱 ስልኬን አጋራ"),
+    ("menu_title", "📋 Menu", "📋 ምናሌ"),
+    # ---- inline buttons ----
+    ("b_orders", "📦 View orders", "📦 ትዕዛዞችን ይመልከቱ"),
+    ("b_history", "📜 View auction history", "📜 የጨረታ ታሪክ ይመልከቱ"),
+    ("b_settings", "⚙️ Manage account settings", "⚙️ የመለያ ቅንብሮች"),
+    ("b_deposit", "💰 Deposit", "💰 ገንዘብ ያስገቡ"),
+    ("b_back_profile", "⬅️ Back to profile", "⬅️ ወደ መገለጫ ተመለስ"),
+    ("b_cancel_bid", "✖️ Cancel · back to bid items", "✖️ ሰርዝ · ወደ ጨረታዎች ተመለስ"),
+    ("b_back_items", "⬅️ Back to bid items", "⬅️ ወደ ጨረታዎች ተመለስ"),
+    ("b_past", "📜 Past draws", "📜 ያለፉ ዕጣዎች"),
+    ("b_upcoming", "⏳ Upcoming draws", "⏳ መጪ ዕጣዎች"),
+    ("b_place_bid", "🎯 Place a bid", "🎯 ተጫረት"),
+    ("b_back_draws", "🏆 Back to draws", "🏆 ወደ ዕጣዎች ተመለስ"),
+    ("b_prev", "⬅️ Prev", "⬅️ ያለፈ"),
+    ("b_next", "Next ➡️", "ቀጣይ ➡️"),
+    ("b_refresh", "🔄 Refresh", "🔄 አድስ"),
+    ("b_retry", "🔄 Try again", "🔄 እንደገና ሞክር"),
+    ("b_terms", "📄 Terms & Conditions", "📄 ደንቦች እና ሁኔታዎች"),
+    ("b_privacy", "🔒 Privacy Policy", "🔒 የግላዊነት ፖሊሲ"),
+    ("b_start_bidding", "🆕 Start bidding", "🆕 መጫረት ጀምር"),
+    ("b_view_my_bids", "🎯 View my bids", "🎯 ጨረታዎቼን ይመልከቱ"),
+    ("b_demo_funds", "🧪 Add 500 ETB test funds", "🧪 500 ብር የሙከራ ገንዘብ ጨምር"),
+    # ---- start / general ----
+    ("lang_pick", "🌐 Choose your language\nቋንቋዎን ይምረጡ", "🌐 Choose your language\nቋንቋዎን ይምረጡ"),
+    ("lang_set", "✅ Language set to English.", "✅ ቋንቋ ወደ አማርኛ ተቀይሯል።"),
+    ("greet_name", "Hello {name}, welcome to BIDCare! 👋\n\n", "ሰላም {name}፣ ወደ BIDCare እንኳን በደህና መጡ! 👋\n\n"),
+    ("greet_reg", "Choose an option from the menu below.", "ከታች ካለው ምናሌ አማራጭ ይምረጡ።"),
+    ("greet_unreg", "To get started, please register using the button below.", "ለመጀመር እባክዎ ከታች ያለውን ቁልፍ ተጠቅመው ይመዝገቡ።"),
+    ("help", "Use the menu buttons, or /start to show the menu again.", "የምናሌውን ቁልፎች ይጠቀሙ፣ ወይም ምናሌውን እንደገና ለማሳየት /start ይላኩ።"),
+    ("unknown", "Please use the menu buttons below. 👇", "እባክዎ ከታች ያሉትን የምናሌ ቁልፎች ይጠቀሙ። 👇"),
+    ("need_register", "Please register first.", "እባክዎ መጀመሪያ ይመዝገቡ።"),
+    # ---- registration ----
+    ("reg_already", "You're already registered ✅", "አስቀድመው ተመዝግበዋል ✅"),
+    ("reg_prompt", "To register, tap the button below to share your contact.\n(Send /cancel to stop.)",
+     "ለመመዝገብ ከታች ያለውን ቁልፍ ተጭነው ስልክ ቁጥርዎን ያጋሩ።\n(ለማቆም /cancel ይላኩ።)"),
+    ("reg_own", "Please share your own contact using the button.", "እባክዎ ቁልፉን ተጠቅመው የራስዎን ስልክ ቁጥር ያጋሩ።"),
+    ("reg_welcome", "Welcome, {name}! 🎉 You're registered.", "እንኳን ደህና መጡ፣ {name}! 🎉 ተመዝግበዋል።"),
+    ("reg_not_contact", "Please tap the “{button}” button to register.", "ለመመዝገብ “{button}” የሚለውን ቁልፍ ይጫኑ።"),
+    ("reg_cancelled", "Registration cancelled.", "ምዝገባ ተሰርዟል።"),
+    # ---- profile & sub-pages ----
+    ("prof_text", "👤 Your profile\n\nName: {name}\nPhone: {phone}\nTelegram: {username}\nMember since: {since}\nBalance: {balance} ETB\nTotal bids: {bids}",
+     "👤 የእርስዎ መገለጫ\n\nስም: {name}\nስልክ: {phone}\nቴሌግራም: {username}\nአባል የሆኑበት: {since}\nቀሪ ሂሳብ: {balance} ብር\nጠቅላላ ጨረታዎች: {bids}"),
+    ("prof_not_set", "not set", "አልተዘጋጀም"),
+    ("ord_head", "📦 Your orders", "📦 የእርስዎ ትዕዛዞች"),
+    ("ord_empty", "You have no orders yet. Prizes you win will appear here.", "እስካሁን ምንም ትዕዛዝ የለዎትም። ያሸነፉዋቸው ሽልማቶች እዚህ ይታያሉ።"),
+    ("ord_line", "• {item}: {status}", "• {item}: {status}"),
+    ("his_head", "📜 Auction history", "📜 የጨረታ ታሪክ"),
+    ("his_empty", "No auction history yet. Your past bids will be listed here.", "እስካሁን የጨረታ ታሪክ የለም። ያለፉ ጨረታዎችዎ እዚህ ይዘረዘራሉ።"),
+    ("his_line", "• {draw}: {amount} ETB", "• {draw}: {amount} ብር"),
+    ("set_text", "⚙️ Account settings\n\nName: {name}\nPhone: {phone}\nLanguage: {language}\n\nMore options are coming soon.",
+     "⚙️ የመለያ ቅንብሮች\n\nስም: {name}\nስልክ: {phone}\nቋንቋ: {language}\n\nተጨማሪ አማራጮች በቅርቡ ይመጣሉ።"),
+    ("dep_text", "💰 Deposit\n\nCurrent balance: {balance} ETB\n\nPayment methods will be available here soon.",
+     "💰 ገንዘብ ማስገባት\n\nአሁን ያለዎት ቀሪ ሂሳብ: {balance} ብር\n\nየክፍያ አማራጮች በቅርቡ እዚህ ይገኛሉ።"),
+    ("dep_demo", "\n\n🧪 Demo mode: you can add test funds below.", "\n\n🧪 የሙከራ ሁነታ፦ ከታች የሙከራ ገንዘብ መጨመር ይችላሉ።"),
+    ("dep_off", "Demo funds are turned off.", "የሙከራ ገንዘብ ጠፍቷል።"),
+    ("draws_ask", "Which draws would you like to see?", "የትኞቹን ዕጣዎች ማየት ይፈልጋሉ?"),
+    # ---- lists: headers, loading, empty ----
+    ("hdr_new", "🆕 New bids", "🆕 አዲስ ጨረታዎች"),
+    ("hdr_mine", "🎯 My bids", "🎯 የእኔ ጨረታዎች"),
+    ("hdr_past", "📜 Past draws", "📜 ያለፉ ዕጣዎች"),
+    ("hdr_up", "⏳ Upcoming draws", "⏳ መጪ ዕጣዎች"),
+    ("hdr_bid", "🎯 Place a bid", "🎯 ተጫረት"),
+    ("ld_new", "Fetching available bids", "ያሉ ጨረታዎችን በማምጣት ላይ"),
+    ("ld_mine", "Loading your bids", "ጨረታዎችዎን በመጫን ላይ"),
+    ("ld_past", "Loading past draws", "ያለፉ ዕጣዎችን በመጫን ላይ"),
+    ("ld_up", "Loading upcoming draws", "መጪ ዕጣዎችን በመጫን ላይ"),
+    ("em_new", "😕 No bids are available right now. Check back soon!", "😕 አሁን ምንም ጨረታ የለም። በቅርቡ እንደገና ይመልከቱ!"),
+    ("em_mine", "🎯 You haven't placed any bids yet.\nTap “{button}” to place your first one.",
+     "🎯 እስካሁን ምንም ጨረታ አላስገቡም።\nየመጀመሪያ ጨረታዎን ለማስገባት “{button}” ይጫኑ።"),
+    ("em_past", "No completed draws yet.", "እስካሁን የተጠናቀቀ ዕጣ የለም።"),
+    ("em_up", "😕 No upcoming draws right now. Check back soon!", "😕 አሁን መጪ ዕጣዎች የሉም። በቅርቡ እንደገና ይመልከቱ!"),
+    # ---- errors & notices ----
+    ("err_wrap", "⚠️ {error}\nPlease try again.", "⚠️ {error}\nእባክዎ እንደገና ይሞክሩ።"),
+    ("err_generic", "⚠️ Something went wrong on our side. Please try again.", "⚠️ በእኛ በኩል ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።"),
+    ("api_timeout", "The server took too long to respond.", "አገልጋዩ ለመመለስ በጣም ዘግይቷል።"),
+    ("api_http", "The server returned an error ({status}).", "አገልጋዩ ስህተት መልሷል ({status})።"),
+    ("api_network", "Couldn't reach the server.", "አገልጋዩን ማግኘት አልተቻለም።"),
+    ("api_format", "The server sent data in an unexpected format.", "አገልጋዩ ያልተጠበቀ ቅርጸት ያለው መረጃ ልኳል።"),
+    ("tst_expired", "This list has expired. Reloading…", "ይህ ዝርዝር ጊዜው አልፎበታል። እንደገና በመጫን ላይ…"),
+    ("tst_invalid", "⚠️ That page isn't valid.", "⚠️ ይህ ገጽ ትክክል አይደለም።"),
+    ("tst_first", "⛔ You're already on the first item.", "⛔ አስቀድመው የመጀመሪያው ንጥል ላይ ነዎት።"),
+    ("tst_last", "⛔ That's the last item. There are only {total}.", "⛔ ይህ የመጨረሻው ንጥል ነው። በጠቅላላው {total} ብቻ ናቸው።"),
+    ("tst_unknown", "⚠️ Unknown list.", "⚠️ ያልታወቀ ዝርዝር።"),
+    ("tst_loading", "Loading…", "በመጫን ላይ…"),
+    # ---- item cards ----
+    ("u_d", "d", " ቀን"), ("u_h", "h", " ሰዓት"), ("u_m", "m", " ደቂቃ"),
+    ("c_id", "🆔 Item ID: <code>#{id}</code>", "🆔 የንጥል መለያ: <code>#{id}</code>"),
+    ("c_date", "🗓 Draw date: <b>{when}</b>", "🗓 የዕጣ ቀን: <b>{when}</b>"),
+    ("c_date_plain", "🗓 Draw date: {when}", "🗓 የዕጣ ቀን: {when}"),
+    ("c_closes", "⏳ Closes in: {left}", "⏳ የሚዘጋው በ: {left}"),
+    ("c_closed", "🔒 Bidding closed", "🔒 ጨረታው ተዘግቷል"),
+    ("c_fee", "💰 Bid fee: {fee} ETB", "💰 የጨረታ ክፍያ: {fee} ብር"),
+    ("c_range", "🎯 Bid range: 0.01 – {max} ETB", "🎯 የጨረታ ክልል: 0.01 – {max} ብር"),
+    ("c_nonref", "<i>ⓘ Bid fee is non-refundable.</i>", "<i>ⓘ የጨረታ ክፍያ አይመለስም።</i>"),
+    ("c_mini_fee", "💰 {fee} ETB fee · non-refundable", "💰 የ{fee} ብር ክፍያ · አይመለስም"),
+    ("c_winner", "🏆 <b>WINNER · {winner}</b>", "🏆 <b>አሸናፊ · {winner}</b>"),
+    ("c_winbid", "🎯 Winning bid: <b>{bid} ETB</b>", "🎯 አሸናፊ ጨረታ: <b>{bid} ብር</b>"),
+    ("c_announced", "📢 Announced: {when}", "📢 የታወጀው: {when}"),
+    ("c_total", "👥 Total bids: {n}", "👥 ጠቅላላ ጨረታዎች: {n}"),
+    ("c_yourbid", "💵 Your bid: <b>{amount} ETB</b>", "💵 የእርስዎ ጨረታ: <b>{amount} ብር</b>"),
+    ("c_placed", "🕒 Placed: {when}", "🕒 የገባው: {when}"),
+    ("c_won", "🏆 <b>You won!</b>", "🏆 <b>አሸንፈዋል!</b>"),
+    ("c_done", "✅ Draw completed · winning bid {bid} ETB", "✅ ዕጣው ተጠናቋል · አሸናፊ ጨረታ {bid} ብር"),
+    ("c_active", "⏳ <b>Active</b> · closes in {left}", "⏳ <b>ንቁ</b> · የሚዘጋው በ {left}"),
+    ("c_await", "🔒 Closed · awaiting results", "🔒 ተዘግቷል · ውጤት በመጠበቅ ላይ"),
+    ("c_na", "ℹ️ Draw details unavailable", "ℹ️ የዕጣ ዝርዝር አልተገኘም"),
+    # ---- bid flow ----
+    ("bid_prompt", "🎯 <b>{title}</b> (ID #{id})\n\nHow much would you like to bid?\nType an amount in ETB, like 5, 12.5 or 0.33.\n\n• Between {min} and {max} ETB\n• Up to 2 decimal places\n\n💰 Bid fee: {fee} ETB (non-refundable)\nYour balance: {balance} ETB",
+     "🎯 <b>{title}</b> (መለያ #{id})\n\nስንት ብር መጫረት ይፈልጋሉ?\nመጠኑን በብር ይጻፉ፤ ለምሳሌ 5፣ 12.5 ወይም 0.33።\n\n• ከ{min} እስከ {max} ብር መካከል\n• እስከ 2 የአስርዮሽ ቦታዎች\n\n💰 የጨረታ ክፍያ: {fee} ብር (አይመለስም)\nቀሪ ሂሳብዎ: {balance} ብር"),
+    ("bid_try", "❌ {error}\n\nPlease try again, for example 5, 12.5 or 0.33.", "❌ {error}\n\nእባክዎ እንደገና ይሞክሩ፤ ለምሳሌ 5፣ 12.5 ወይም 0.33።"),
+    ("err_nan", "That doesn't look like a valid amount. Type a number like 5, 12.5 or 0.33.", "ይህ ትክክለኛ መጠን አይመስልም። እንደ 5፣ 12.5 ወይም 0.33 ያለ ቁጥር ይጻፉ።"),
+    ("err_dec", "Please use at most 2 decimal places (like 1.25, not 1.222).", "እባክዎ ቢበዛ 2 የአስርዮሽ ቦታዎችን ይጠቀሙ (ለምሳሌ 1.25፣ 1.222 አይሆንም)።"),
+    ("err_min", "The bid must be at least {min} ETB.", "ጨረታው ቢያንስ {min} ብር መሆን አለበት።"),
+    ("err_max", "The highest bid allowed for this item is {max} ETB.", "ለዚህ ንጥል የሚፈቀደው ከፍተኛ ጨረታ {max} ብር ነው።"),
+    ("bid_low", "💰 <b>Not enough balance</b>\n\nThe bid fee for <b>{title}</b> is {fee} ETB, but your balance is {balance} ETB.\nPlease deposit at least {need} ETB to place this bid.",
+     "💰 <b>ቀሪ ሂሳብዎ በቂ አይደለም</b>\n\nለ<b>{title}</b> የጨረታ ክፍያ {fee} ብር ነው፤ ቀሪ ሂሳብዎ ግን {balance} ብር ነው።\nይህን ጨረታ ለማስገባት ቢያንስ {need} ብር ያስገቡ።"),
+    ("bid_already", "⚠️ <b>You've already bid on this item</b>\n\nYou placed a bid of <b>{amount} ETB</b> on <b>{title}</b>. Only one bid per item is allowed, so you can't bid on it again.\n\nYou can check your bid in 🎯 My Bids, or choose another item.",
+     "⚠️ <b>በዚህ ንጥል ላይ አስቀድመው ተጫርተዋል</b>\n\nበ<b>{title}</b> ላይ <b>{amount} ብር</b> ጨረታ አስገብተዋል። በአንድ ንጥል ላይ አንድ ጨረታ ብቻ ይፈቀዳል፤ ስለዚህ እንደገና መጫረት አይችሉም።\n\nጨረታዎን በ🎯 የእኔ ጨረታዎች ውስጥ ማየት ወይም ሌላ ንጥል መምረጥ ይችላሉ።"),
+    ("bid_already_na", "⚠️ <b>You've already bid on this item</b>\n\nYou already placed a bid on <b>{title}</b>. Only one bid per item is allowed, so you can't bid on it again.\n\nYou can check your bid in 🎯 My Bids, or choose another item.",
+     "⚠️ <b>በዚህ ንጥል ላይ አስቀድመው ተጫርተዋል</b>\n\nበ<b>{title}</b> ላይ አስቀድመው ጨረታ አስገብተዋል። በአንድ ንጥል ላይ አንድ ጨረታ ብቻ ይፈቀዳል፤ ስለዚህ እንደገና መጫረት አይችሉም።\n\nጨረታዎን በ🎯 የእኔ ጨረታዎች ውስጥ ማየት ወይም ሌላ ንጥል መምረጥ ይችላሉ።"),
+    ("bid_ok", "✅ Your bid of {amount} ETB on {title} (#{id}) has been placed.\n\n💰 Bid fee charged: {fee} ETB · New balance: {balance} ETB\nYou can see it anytime in 🎯 My Bids.",
+     "✅ በ{title} (#{id}) ላይ የ{amount} ብር ጨረታዎ ገብቷል።\n\n💰 የተቀነሰ የጨረታ ክፍያ: {fee} ብር · አዲስ ቀሪ ሂሳብ: {balance} ብር\nበማንኛውም ጊዜ በ🎯 የእኔ ጨረታዎች ውስጥ ማየት ይችላሉ።"),
+    ("al_expired", "This list has expired. Please open the bid items again.", "ይህ ዝርዝር ጊዜው አልፎበታል። እባክዎ የጨረታዎቹን ዝርዝር እንደገና ይክፈቱ።"),
+    ("al_closed", "Bidding on this item has closed.", "በዚህ ንጥል ላይ ጨረታው ተዘግቷል።"),
+    ("bid_wrong", "Something went wrong. Please try again.", "ችግር ተፈጥሯል። እባክዎ እንደገና ይሞክሩ።"),
+    # ---- how it works ----
+    ("how_text",
+     "<b>HOW BIDDING WORKS</b>\n\n1️⃣ <b>Choose your bid amount</b>\nEnter the amount you want to bid. Nobody can see what others entered.\n\n2️⃣ <b>Pay the bid fee</b>\nEach bid costs a small flat fee. Paying the fee confirms your entry.\n\n3️⃣ <b>Lowest unique wins</b>\nAfter settlement, the lowest amount entered by only one bidder wins. The winner then pays that exact amount.\n\n💡 <b>Example</b>\nBid amounts of 2, 2, 4, 5, 5 → <b>4 wins</b>. It is the lowest amount entered by only one bidder.\n\n<pre>2  ✖ entered twice\n4  ✔ lowest unique → WINS\n5  ✖ entered twice</pre>\n<i>18+ only. Bid fees are non-refundable. Please bid responsibly.\n© 2026 one bid · Lowest unique bid wins</i>",
+     "<b>ጨረታ እንዴት ይሰራል</b>\n\n1️⃣ <b>የጨረታ መጠንዎን ይምረጡ</b>\nመጫረት የሚፈልጉትን መጠን ያስገቡ። ሌሎች ያስገቡትን ማንም ማየት አይችልም።\n\n2️⃣ <b>የጨረታ ክፍያውን ይክፈሉ</b>\nእያንዳንዱ ጨረታ አነስተኛ ቋሚ ክፍያ አለው። ክፍያውን መክፈልዎ ተሳትፎዎን ያረጋግጣል።\n\n3️⃣ <b>ዝቅተኛው ልዩ ጨረታ ያሸንፋል</b>\nከመዝጊያ በኋላ፣ በአንድ ተጫራች ብቻ የገባው ዝቅተኛው መጠን ያሸንፋል። አሸናፊው ከዚያ ልክ ያንኑ መጠን ይከፍላል።\n\n💡 <b>ምሳሌ</b>\nየጨረታ መጠኖች 2፣ 2፣ 4፣ 5፣ 5 ቢሆኑ → <b>4 ያሸንፋል</b>። በአንድ ተጫራች ብቻ የገባው ዝቅተኛው መጠን ነው።\n\n<pre>2  ✖ ሁለት ጊዜ ገብቷል\n4  ✔ ዝቅተኛው ልዩ → ያሸንፋል\n5  ✖ ሁለት ጊዜ ገብቷል</pre>\n<i>ከ18 ዓመት በላይ ብቻ። የጨረታ ክፍያ አይመለስም። እባክዎ በኃላፊነት ይጫረቱ።\n© 2026 one bid · ዝቅተኛው ልዩ ጨረታ ያሸንፋል</i>"),
+]
+
+STRINGS = {"en": {k: e for k, e, a in _T}, "am": {k: a for k, e, a in _T}}
+
+
+def t(key: str, lang: str = DEFAULT, **kw) -> str:
+    """Translated text. Falls back to English if the language lacks the key."""
+    text = STRINGS.get(lang, {}).get(key) or STRINGS[DEFAULT][key]
+    return text.format(**kw) if kw else text
+
+
+def lang_of(update) -> str:
+    """The language this user picked (English until they choose)."""
+    return storage.get_lang(update.effective_user.id)
+
+
+def pattern(key: str) -> str:
+    """Regex matching a button's label in ANY language (for MessageHandler)."""
+    return "^(" + "|".join(re.escape(STRINGS[l][key]) for l in LANGS) + ")$"
+
+
+def menu_pattern() -> str:
+    return "^(" + "|".join(re.escape(STRINGS[l][k]) for l in LANGS for k in MENU_KEYS) + ")$"
+
+
+def key_for(text: str) -> str | None:
+    """Which menu button a label belongs to, in any language."""
+    for k in MENU_KEYS + ("btn_register",):
+        if any(STRINGS[l][k] == text for l in LANGS):
+            return k
+    return None

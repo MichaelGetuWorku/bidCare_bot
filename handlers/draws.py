@@ -1,49 +1,50 @@
 """Draws: a menu with Past draws (winners) and Upcoming draws (bid from here too)."""
+from telegram import Update
+from telegram.ext import ContextTypes
+
 import api
 import browse
 import catalog
 import cleanup
 import keyboards as kb
 import storage
-from telegram import Update
-from telegram.ext import ContextTypes
+from i18n import lang_of, t
 
 
 async def _past(update, context) -> list:
-    draws = await api.fetch_past_draws()
+    draws = await api.fetch_past_draws(lang_of(update))
     return sorted(draws, key=lambda d: d["announced_at"], reverse=True)  # newest first
 
 
 async def _upcoming(update, context) -> list:
-    draws = await api.fetch_draws()
+    draws = await api.fetch_draws(lang_of(update))
     return sorted(draws, key=lambda d: d["draw_date"])  # soonest first
 
 
-def _upcoming_extras(item: dict) -> list:
-    rows = [kb.bid_row(item["id"], "up")] if catalog.is_open(item) else []
-    return rows + [kb.back_to_draws_row()]
+def _upcoming_extras(item: dict, lang: str) -> list:
+    rows = [kb.bid_row(item["id"], "up", lang)] if catalog.is_open(item) else []
+    return rows + [kb.back_to_draws_row(lang)]
 
 
 browse.register(browse.View(
-    key="past", header="📜 Past draws", loading="Loading past draws",
-    fetch=_past, caption=catalog.caption_past, extras=lambda item: [kb.back_to_draws_row()],
-    empty="No completed draws yet.",
+    key="past", header="hdr_past", loading="ld_past", empty="em_past",
+    fetch=_past, caption=catalog.caption_past, extras=lambda item, lang: [kb.back_to_draws_row(lang)],
 ))
 browse.register(browse.View(
-    key="up", header="⏳ Upcoming draws", loading="Loading upcoming draws",
+    key="up", header="hdr_up", loading="ld_up", empty="em_up",
     fetch=_upcoming, caption=catalog.caption_mini, extras=_upcoming_extras,
-    empty="😕 No upcoming draws right now. Check back soon!",
 ))
 
 
 async def _menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    await cleanup.send(update, context, "Which draws would you like to see?",
-                       title="🏆 Draws", reply_markup=kb.draws_inline())
+    lang = lang_of(update)
+    await cleanup.send(update, context, t("draws_ask", lang), title=t("btn_draws", lang),
+                       reply_markup=kb.draws_inline(lang))
 
 
 async def draws_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not storage.is_registered(update.effective_user.id):
-        await cleanup.send(update, context, "Please register first.", reply_markup=kb.main_menu(False))
+        await cleanup.send(update, context, t("need_register", lang_of(update)))
         return
     await _menu(update, context)
 

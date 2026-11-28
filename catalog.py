@@ -1,4 +1,4 @@
-"""Cache + caption helpers for the photo-card views."""
+"""Cache + caption helpers for the photo-card views (all captions are translated)."""
 import html
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -7,10 +7,15 @@ from pathlib import Path
 from telegram.ext import ContextTypes
 
 from api import EAT
+from i18n import t
 
 BASE_DIR = Path(__file__).parent
 PLACEHOLDER = BASE_DIR / "assets" / "placeholder.jpg"
 BIDDABLE_VIEWS = ("new", "up")  # views whose items users can bid on
+
+_AM_DAYS = ["ሰኞ", "ማክሰኞ", "ረቡዕ", "ሐሙስ", "አርብ", "ቅዳሜ", "እሑድ"]  # Monday first
+_AM_MONTHS = ["ጃንዋሪ", "ፌብሩዋሪ", "ማርች", "ኤፕሪል", "ሜይ", "ጁን", "ጁላይ", "ኦገስት",
+              "ሴፕቴምበር", "ኦክቶበር", "ኖቬምበር", "ዲሴምበር"]
 
 
 # ---- cache (per chat, in memory) ----
@@ -36,16 +41,23 @@ def is_open(draw: dict) -> bool:
     return draw["draw_date"] > datetime.now(timezone.utc)
 
 
-def countdown(dt: datetime) -> str:
+def countdown(dt: datetime, lang: str = "en") -> str:
     secs = max(0, int((dt - datetime.now(timezone.utc)).total_seconds()))
     d, rem = divmod(secs, 86400)
     h, rem = divmod(rem, 3600)
-    return " ".join(([f"{d}d"] if d else []) + ([f"{h}h"] if d or h else []) + [f"{rem // 60}m"])
+    parts = ([f"{d}{t('u_d', lang)}"] if d else []) + ([f"{h}{t('u_h', lang)}"] if d or h else []) \
+        + [f"{rem // 60}{t('u_m', lang)}"]
+    return " ".join(parts)
 
 
-def fmt_dt(dt: datetime) -> str:
+def fmt_dt(dt: datetime, lang: str = "en") -> str:
+    """Standard 12-hour clock (not the Ethiopian 6-hour-offset clock)."""
     dt = dt.astimezone(EAT)
-    return f"{dt:%a, %d %b %Y} · {dt.hour % 12 or 12}:{dt.minute:02d} {'AM' if dt.hour < 12 else 'PM'} EAT"
+    hour, minute = dt.hour % 12 or 12, f"{dt.minute:02d}"
+    if lang == "am":
+        ampm = "ጥዋት" if dt.hour < 12 else "ከሰዓት"
+        return f"{_AM_DAYS[dt.weekday()]}፣ {dt.day} {_AM_MONTHS[dt.month - 1]} {dt.year} · {hour}:{minute} {ampm} EAT"
+    return f"{dt:%a, %d %b %Y} · {hour}:{minute} {'AM' if dt.hour < 12 else 'PM'} EAT"
 
 
 def money(value) -> str:
@@ -56,83 +68,83 @@ _esc = html.escape
 
 
 # ---- captions ----
-def caption_full(draw: dict) -> str:
+def caption_full(draw: dict, lang: str = "en") -> str:
     """New Bids: the detailed card."""
     lines = [f"<b>{_esc(draw['title'])}</b>"]
     if draw["description"]:
         lines.append(_esc(draw["description"][:280]))
     lines += [
         "",
-        f"🆔 Item ID: <code>#{draw['id']}</code>",
-        f"🗓 Draw date: <b>{fmt_dt(draw['draw_date'])}</b>",
-        f"⏳ Closes in: {countdown(draw['draw_date'])}" if is_open(draw) else "🔒 Bidding closed",
-        f"💰 Bid fee: {draw['fee']:g} ETB",
-        f"🎯 Bid range: 0.01 – {money(draw['max_bid'])} ETB",
+        t("c_id", lang, id=draw["id"]),
+        t("c_date", lang, when=fmt_dt(draw["draw_date"], lang)),
+        t("c_closes", lang, left=countdown(draw["draw_date"], lang)) if is_open(draw) else t("c_closed", lang),
+        t("c_fee", lang, fee=f"{draw['fee']:g}"),
+        t("c_range", lang, max=money(draw["max_bid"])),
         "",
-        "<i>ⓘ Bid fee is non-refundable.</i>",
+        t("c_nonref", lang),
     ]
     return "\n".join(lines)
 
 
-def caption_mini(draw: dict) -> str:
+def caption_mini(draw: dict, lang: str = "en") -> str:
     """Upcoming draws: the minimal card."""
     return (
         f"<b>{_esc(draw['title'])}</b> · <code>#{draw['id']}</code>\n"
-        f"🗓 {fmt_dt(draw['draw_date'])}\n"
-        + (f"💰 {draw['fee']:g} ETB fee · non-refundable" if is_open(draw) else "🔒 Bidding closed")
+        f"🗓 {fmt_dt(draw['draw_date'], lang)}\n"
+        + (t("c_mini_fee", lang, fee=f"{draw['fee']:g}") if is_open(draw) else t("c_closed", lang))
     )
 
 
-def caption_past(item: dict) -> str:
+def caption_past(item: dict, lang: str = "en") -> str:
     """Past draws: winner card."""
     lines = [f"<b>{_esc(item['title'])}</b>"]
     if item["description"]:
         lines.append(_esc(item["description"][:200]))
     lines += [
         "",
-        f"🏆 <b>WINNER · {_esc(item['winner'])}</b>",
-        f"🎯 Winning bid: <b>{item['winning_bid']} ETB</b>",
-        f"🆔 Item ID: <code>#{item['id']}</code>",
-        f"📢 Announced: {fmt_dt(item['announced_at'])}",
+        t("c_winner", lang, winner=_esc(item["winner"])),
+        t("c_winbid", lang, bid=item["winning_bid"]),
+        t("c_id", lang, id=item["id"]),
+        t("c_announced", lang, when=fmt_dt(item["announced_at"], lang)),
     ]
     if item.get("bids_count") is not None:
-        lines.append(f"👥 Total bids: {item['bids_count']:,}")
+        lines.append(t("c_total", lang, n=f"{item['bids_count']:,}"))
     return "\n".join(lines)
 
 
-def _placed(bid: dict) -> str:
+def _placed(bid: dict, lang: str) -> str:
     try:  # stored as UTC "YYYY-MM-DD HH:MM"
-        return fmt_dt(datetime.strptime(bid["placed_at"], "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc))
+        return fmt_dt(datetime.strptime(bid["placed_at"], "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc), lang)
     except (KeyError, TypeError, ValueError):
         return "—"
 
 
-def _bid_status(item: dict) -> str:
+def _bid_status(item: dict, lang: str) -> str:
     bid, draw, past = item["bid"], item.get("draw"), item.get("past")
     if past:
         if past["winning_bid"] == bid["amount"]:
-            return "🏆 <b>You won!</b>"
-        return f"✅ Draw completed · winning bid {past['winning_bid']} ETB"
+            return t("c_won", lang)
+        return t("c_done", lang, bid=past["winning_bid"])
     if draw:
         if is_open(draw):
-            return f"⏳ <b>Active</b> · closes in {countdown(draw['draw_date'])}"
-        return "🔒 Closed · awaiting results"
-    return "ℹ️ Draw details unavailable"
+            return t("c_active", lang, left=countdown(draw["draw_date"], lang))
+        return t("c_await", lang)
+    return t("c_na", lang)
 
 
-def caption_bid(item: dict) -> str:
+def caption_bid(item: dict, lang: str = "en") -> str:
     """My Bids: the user's own bid."""
     bid, draw = item["bid"], item.get("draw")
     lines = [
         f"<b>{_esc(item['title'])}</b>",
         "",
-        f"🆔 Item ID: <code>#{item['id']}</code>",
-        f"💵 Your bid: <b>{bid['amount']} ETB</b>",
-        f"🕒 Placed: {_placed(bid)}",
+        t("c_id", lang, id=item["id"]),
+        t("c_yourbid", lang, amount=bid["amount"]),
+        t("c_placed", lang, when=_placed(bid, lang)),
     ]
     if draw:
-        lines.append(f"🗓 Draw date: {fmt_dt(draw['draw_date'])}")
-    lines += ["", _bid_status(item)]
+        lines.append(t("c_date_plain", lang, when=fmt_dt(draw["draw_date"], lang)))
+    lines += ["", _bid_status(item, lang)]
     return "\n".join(lines)
 
 

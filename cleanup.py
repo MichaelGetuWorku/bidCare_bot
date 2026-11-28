@@ -3,6 +3,7 @@ from telegram import InlineKeyboardMarkup, Update
 from telegram.error import BadRequest, TelegramError
 from telegram.ext import ContextTypes
 
+import i18n
 import storage
 from keyboards import main_menu
 
@@ -30,17 +31,18 @@ async def send(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str,
                title: str | None = None, **kwargs):
     """Clear the previous screen, send a new message and remember it.
 
-    The main menu is attached automatically. A message can carry only one kind
-    of keyboard, so when `text` has inline buttons, a small header message
-    (`title`) is sent first to carry the main menu. This keeps the menu visible,
-    because Telegram hides it when the message that carried it is deleted.
+    The main menu (in the user's language) is attached automatically. A message
+    can carry only one kind of keyboard, so when `text` has inline buttons, a
+    small header message (`title`) is sent first to carry the menu. Telegram
+    hides the menu when the message that carried it is deleted.
     """
     await clear(update, context)
-    registered = storage.is_registered(update.effective_user.id)
+    uid, lang = update.effective_user.id, i18n.lang_of(update)
+    registered = storage.is_registered(uid)
     if isinstance(kwargs.get("reply_markup"), InlineKeyboardMarkup):
-        await menu_header(update, context, title or "📋 Menu", registered)
+        await menu_header(update, context, title or i18n.t("menu_title", lang), registered)
     elif "reply_markup" not in kwargs:
-        kwargs["reply_markup"] = main_menu(registered)
+        kwargs["reply_markup"] = main_menu(registered, lang)
     msg = await update.effective_chat.send_message(text, **kwargs)
     track(context, msg.message_id)
     return msg
@@ -51,17 +53,18 @@ async def menu_header(update: Update, context: ContextTypes.DEFAULT_TYPE, title:
     """Send a short title message that carries the persistent main menu."""
     if registered is None:
         registered = storage.is_registered(update.effective_user.id)
-    msg = await update.effective_chat.send_message(title, reply_markup=main_menu(registered))
+    msg = await update.effective_chat.send_message(
+        title, reply_markup=main_menu(registered, i18n.lang_of(update)))
     track(context, msg.message_id)
     return msg
 
 
-async def edit(update: Update, text: str, markup=None) -> None:
+async def edit(update: Update, text: str, markup=None, **kwargs) -> None:
     """Edit the message a button was pressed on (used by inline buttons)."""
     query = update.callback_query
     await query.answer()
     try:
-        await query.edit_message_text(text, reply_markup=markup)
+        await query.edit_message_text(text, reply_markup=markup, **kwargs)
     except BadRequest as e:
         if "not modified" not in str(e).lower():
             raise

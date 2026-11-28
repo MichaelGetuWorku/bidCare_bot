@@ -5,20 +5,20 @@ import api
 import browse
 import catalog
 import keyboards as kb
+from i18n import lang_of
 
 
 async def _fetch(update, context) -> list:
-    return await api.fetch_draws()
+    return await api.fetch_draws(lang_of(update))
 
 
-def _extras(item: dict) -> list:
-    return [kb.bid_row(item["id"], "new")] if catalog.is_open(item) else []
+def _extras(item: dict, lang: str) -> list:
+    return [kb.bid_row(item["id"], "new", lang)] if catalog.is_open(item) else []
 
 
 browse.register(browse.View(
-    key="new", header="🆕 New bids", loading="Fetching available bids",
+    key="new", header="hdr_new", loading="ld_new", empty="em_new",
     fetch=_fetch, caption=catalog.caption_full, extras=_extras,
-    empty="😕 No bids are available right now. Check back soon!",
 ))
 
 

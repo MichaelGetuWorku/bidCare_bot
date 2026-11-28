@@ -35,7 +35,12 @@ TIMEOUT = 10.0
 
 
 class ApiError(Exception):
-    """Raised with a user-friendly message when the API can't be used."""
+    """The API can't be used. `code` is translated by the bot (api_<code>):
+    timeout, http, network or format."""
+
+    def __init__(self, code: str, status: int | None = None):
+        super().__init__(code)
+        self.code, self.status = code, status
 
 
 def _normalize(raw: dict) -> dict | None:
@@ -106,7 +111,7 @@ async def _mock() -> list[dict]:
     return [
         {"id": 1001, "title": "Luxury Perfume 100 ml", "description": "Eau de parfum with floral and woody notes. Long-lasting, 100 ml bottle.",
          "image": "assets/draws/1001.jpg", "fee": 30, "draw_date": at(2, 18), "max_bid": 12000},
-        {"id": 1001, "title": "Lipstick Collection", "description": "Set of 6 long-wear matte lipsticks in everyday and statement shades.",
+        {"id": 1002, "title": "Lipstick Collection", "description": "Set of 6 long-wear matte lipsticks in everyday and statement shades.",
          "image": "assets/draws/1002.jpg", "fee": 20, "draw_date": at(1, 20), "max_bid": 4500},
         {"id": 1003, "title": "Eyeshadow Palette Pro", "description": "12 highly pigmented matte and shimmer shades.",
          "image": "assets/draws/1003.jpg", "fee": 25, "draw_date": at(5, 15), "max_bid": 6000},
@@ -117,36 +122,40 @@ async def _mock() -> list[dict]:
     ]
 
 
-async def _get_json(path_suffix: str = ""):
-    headers = {"Authorization": f"Bearer {API_KEY}"} if API_KEY else {}
+async def _get_json(path_suffix: str = "", lang: str = "en"):
+    """GET the API. The user's language goes as ?lang=xx and Accept-Language."""
+    headers = {"Accept-Language": lang}
+    if API_KEY:
+        headers["Authorization"] = f"Bearer {API_KEY}"
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            resp = await client.get(API_URL.rstrip("/") + path_suffix, headers=headers)
+            resp = await client.get(API_URL.rstrip("/") + path_suffix, headers=headers, params={"lang": lang})
             resp.raise_for_status()
             return resp.json()
     except httpx.TimeoutException as e:
-        raise ApiError("The server took too long to respond.") from e
+        raise ApiError("timeout") from e
     except httpx.HTTPStatusError as e:
-        raise ApiError(f"The server returned an error ({e.response.status_code}).") from e
+        raise ApiError("http", e.response.status_code) from e
     except (httpx.HTTPError, ValueError) as e:
-        raise ApiError("Couldn't reach the server.") from e
+        raise ApiError("network") from e
 
 
 def _as_list(raw) -> list[dict]:
     if isinstance(raw, dict):
         raw = raw.get("draws")
     if not isinstance(raw, list):
-        raise ApiError("The server sent data in an unexpected format.")
+        raise ApiError("format")
     return [r for r in raw if isinstance(r, dict)]
 
 
-async def fetch_draws() -> list[dict]:
-    """Open draws (what users can bid on), or raise ApiError."""
-    raw = await _mock() if not API_URL else await _get_json()
+async def fetch_draws(lang: str = "en") -> list[dict]:
+    """Open draws (what users can bid on), or raise ApiError.
+    The API should return title/description in `lang` (falling back to English)."""
+    raw = await _mock() if not API_URL else await _get_json(lang=lang)
     return [d for d in (_normalize(r) for r in _as_list(raw)) if d]
 
 
-async def fetch_past_draws() -> list[dict]:
+async def fetch_past_draws(lang: str = "en") -> list[dict]:
     """Completed draws with winners (real API: GET {API_URL}/past), or raise ApiError."""
-    raw = await _mock_past() if not API_URL else await _get_json("/past")
+    raw = await _mock_past() if not API_URL else await _get_json("/past", lang)
     return [d for d in (_normalize_past(r) for r in _as_list(raw)) if d]

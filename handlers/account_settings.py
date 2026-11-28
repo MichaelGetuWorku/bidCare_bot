@@ -2,20 +2,20 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 import cleanup
+import i18n
+import keyboards as kb
 import storage
-from keyboards import back_inline
+from i18n import lang_of, t
 
 
 async def account_settings(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    lang = lang_of(update)
     user = storage.get_user(update.effective_user.id)
     if not user:
-        await update.callback_query.answer("Please register first.", show_alert=True)
+        await update.callback_query.answer(t("need_register", lang), show_alert=True)
         return
     await cleanup.edit(
         update,
-        "⚙️ Account settings\n\n"
-        f"Name: {user['name']}\n"
-        f"Phone: {user['phone']}\n\n"
-        "Options such as language and notifications are coming soon.",
-        back_inline(),
+        t("set_text", lang, name=user["name"], phone=user["phone"], language=i18n.LANG_LABELS[lang]),
+        kb.settings_inline(lang),
     )

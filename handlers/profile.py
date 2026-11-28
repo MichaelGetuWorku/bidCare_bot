@@ -2,35 +2,30 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 import cleanup
+import keyboards as kb
 import storage
-from keyboards import main_menu, profile_inline
+from i18n import lang_of, t
 
 
-def profile_text(user: dict, telegram_id: int) -> str:
-    username = f"@{user['username']}" if user.get("username") else "not set"
-    return (
-        "👤 Your profile\n\n"
-        f"Name: {user['name']}\n"
-        f"Phone: {user['phone']}\n"
-        f"Telegram: {username}\n"
-        f"Member since: {user['registered_at']}\n"
-        f"Balance: {storage.get_balance(telegram_id):,.2f} ETB\n"
-        f"Total bids: {len(user.get('bids', []))}"
-    )
+def profile_text(user: dict, telegram_id: int, lang: str) -> str:
+    username = f"@{user['username']}" if user.get("username") else t("prof_not_set", lang)
+    return t("prof_text", lang, name=user["name"], phone=user["phone"], username=username,
+             since=user["registered_at"], balance=f"{storage.get_balance(telegram_id):,.2f}",
+             bids=len(user.get("bids", [])))
 
 
 async def profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    uid = update.effective_user.id
+    uid, lang = update.effective_user.id, lang_of(update)
     user = storage.get_user(uid)
     if not user:
-        await cleanup.send(update, context, "Please register first.", reply_markup=main_menu(False))
+        await cleanup.send(update, context, t("need_register", lang))
         return
-    await cleanup.send(update, context, profile_text(user, uid), title="👤 Profile",
-                       reply_markup=profile_inline())
+    await cleanup.send(update, context, profile_text(user, uid, lang), title=t("btn_profile", lang),
+                       reply_markup=kb.profile_inline(lang))
 
 
 async def profile_back(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    uid = update.effective_user.id
+    uid, lang = update.effective_user.id, lang_of(update)
     user = storage.get_user(uid)
     if user:
-        await cleanup.edit(update, profile_text(user, uid), profile_inline())
+        await cleanup.edit(update, profile_text(user, uid, lang), kb.profile_inline(lang))

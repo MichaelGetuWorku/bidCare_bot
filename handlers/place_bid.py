@@ -15,14 +15,17 @@ from telegram.warnings import PTBUserWarning
 import browse
 import catalog
 import cleanup
+import i18n
 import keyboards as kb
 import storage
 from handlers.draws import draws_menu
 from handlers.how_it_works import how_it_works
+from handlers.language import language_menu
 from handlers.my_bids import my_bids
 from handlers.new_bids import new_bids
 from handlers.profile import profile
 from handlers.start import start
+from i18n import lang_of, t
 from validation import MIN_BID, parse_bid
 
 # Button-based conversations trigger a harmless library notice; hide it.
@@ -30,56 +33,40 @@ warnings.filterwarnings("ignore", message="If 'per_message=False'", category=PTB
 
 AMOUNT = 0
 HTML = ParseMode.HTML
-TITLE = "🎯 Place a bid"
 
 
 def _money(value) -> str:
     return f"{Decimal(str(value)):,.2f}"
 
 
-def _prompt(draw: dict, balance: Decimal) -> str:
-    return (
-        f"🎯 <b>{html.escape(draw['title'])}</b> (ID #{draw['id']})\n\n"
-        "How much would you like to bid?\n"
-        "Type an amount in ETB, like 5, 12.5 or 0.33.\n\n"
-        f"• Between {MIN_BID} and {_money(draw['max_bid'])} ETB\n"
-        "• Up to 2 decimal places\n\n"
-        f"💰 Bid fee: {draw['fee']:g} ETB (non-refundable)\n"
-        f"Your balance: {balance:,.2f} ETB"
-    )
-
-
 async def _ask(update, context, draw: dict, error: str | None = None) -> int:
+    lang = lang_of(update)
     if error:
-        text = f"❌ {error}\n\nPlease try again, for example 5, 12.5 or 0.33."
+        text = t("bid_try", lang, error=error)
     else:
-        text = _prompt(draw, storage.get_balance(update.effective_user.id))
-    await cleanup.send(update, context, text, title=TITLE, parse_mode=HTML, reply_markup=kb.cancel_inline())
+        text = t("bid_prompt", lang, title=html.escape(draw["title"]), id=draw["id"], min=MIN_BID,
+                 max=_money(draw["max_bid"]), fee=f"{draw['fee']:g}",
+                 balance=_money(storage.get_balance(update.effective_user.id)))
+    await cleanup.send(update, context, text, title=t("hdr_bid", lang), parse_mode=HTML,
+                       reply_markup=kb.cancel_inline(lang))
     return AMOUNT
 
 
 async def _low_balance(update, context, draw: dict, balance: Decimal, view: str) -> None:
-    fee = Decimal(str(draw["fee"]))
+    lang, fee = lang_of(update), Decimal(str(draw["fee"]))
     await cleanup.send(
         update, context,
-        "💰 <b>Not enough balance</b>\n\n"
-        f"The bid fee for <b>{html.escape(draw['title'])}</b> is {fee:g} ETB, "
-        f"but your balance is {balance:,.2f} ETB.\n"
-        f"Please deposit at least {fee - balance:,.2f} ETB to place this bid.",
-        title=TITLE, parse_mode=HTML, reply_markup=kb.low_balance_inline(view),
+        t("bid_low", lang, title=html.escape(draw["title"]), fee=f"{draw['fee']:g}",
+          balance=_money(balance), need=_money(fee - balance)),
+        title=t("hdr_bid", lang), parse_mode=HTML, reply_markup=kb.low_balance_inline(view, lang),
     )
 
 
 async def _already_bid(update, context, draw: dict, bid: dict | None, view: str) -> None:
-    amount = f" of <b>{bid['amount']} ETB</b>" if bid else ""
-    await cleanup.send(
-        update, context,
-        "⚠️ <b>You've already bid on this item</b>\n\n"
-        f"You placed a bid{amount} on <b>{html.escape(draw['title'])}</b>. "
-        "Only one bid per item is allowed, so you can't bid on it again.\n\n"
-        "You can check your bid in 🎯 My Bids, or choose another item.",
-        title=TITLE, parse_mode=HTML, reply_markup=kb.already_bid_inline(view),
-    )
+    lang, title = lang_of(update), html.escape(draw["title"])
+    text = t("bid_already", lang, title=title, amount=bid["amount"]) if bid else t("bid_already_na", lang, title=title)
+    await cleanup.send(update, context, text, title=t("hdr_bid", lang), parse_mode=HTML,
+                       reply_markup=kb.already_bid_inline(view, lang))
 
 
 def _forget(context) -> None:
@@ -88,20 +75,19 @@ def _forget(context) -> None:
 
 
 async def begin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    query = update.callback_query
-    uid = update.effective_user.id
+    query, lang, uid = update.callback_query, lang_of(update), update.effective_user.id
     if not storage.is_registered(uid):
-        await query.answer("Please register first.", show_alert=True)
+        await query.answer(t("need_register", lang), show_alert=True)
         return ConversationHandler.END
 
     parts = query.data.split(":")  # bid:<id>[:<view>]
     draw = catalog.find(context, int(parts[1]))
     view = parts[2] if len(parts) > 2 and parts[2] in browse.VIEWS else "new"
     if not draw:
-        await query.answer("This list has expired. Please open the bid items again.", show_alert=True)
+        await query.answer(t("al_expired", lang), show_alert=True)
         return ConversationHandler.END
     if not catalog.is_open(draw):
-        await query.answer("Bidding on this item has closed.", show_alert=True)
+        await query.answer(t("al_closed", lang), show_alert=True)
         return ConversationHandler.END
     await query.answer()
 
@@ -121,16 +107,17 @@ async def begin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
 
 async def got_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    uid = update.effective_user.id
+    uid, lang = update.effective_user.id, lang_of(update)
     draw = catalog.find(context, context.user_data.get("bid_draw", -1))
     if not draw:
         _forget(context)
-        await cleanup.send(update, context, "This list has expired. Please open the bid items again.")
+        await cleanup.send(update, context, t("al_expired", lang))
         return ConversationHandler.END
 
     amount, error = parse_bid(update.message.text, draw["max_bid"])
     if error:
-        return await _ask(update, context, draw, error)
+        code, params = error
+        return await _ask(update, context, draw, t(f"err_{code}", lang, **params))
 
     view = context.user_data.get("bid_view", "new")
     result = storage.place_bid(uid, draw["id"], draw["title"], amount, draw["fee"])
@@ -144,16 +131,12 @@ async def got_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         return ConversationHandler.END
     if result != "ok":
         _forget(context)
-        await cleanup.send(update, context, "Something went wrong. Please try again.")
+        await cleanup.send(update, context, t("bid_wrong", lang))
         return ConversationHandler.END
 
     _forget(context)
-    await cleanup.send(
-        update, context,
-        f"✅ Your bid of {amount} ETB on {draw['title']} (#{draw['id']}) has been placed.\n\n"
-        f"💰 Bid fee charged: {draw['fee']:g} ETB · New balance: {storage.get_balance(uid):,.2f} ETB\n"
-        "You can see it anytime in 🎯 My Bids.",
-    )
+    await cleanup.send(update, context, t("bid_ok", lang, amount=amount, title=draw["title"], id=draw["id"],
+                                           fee=f"{draw['fee']:g}", balance=_money(storage.get_balance(uid))))
     return ConversationHandler.END
 
 
@@ -173,9 +156,9 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 async def menu_switch(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """User tapped a menu button mid-bid: leave the bid and open that page."""
     _forget(context)
-    pages = {kb.PROFILE: profile, kb.MY_BIDS: my_bids, kb.NEW_BIDS: new_bids, kb.DRAWS: draws_menu,
-             kb.HOW_IT_WORKS: how_it_works}
-    await pages[update.message.text](update, context)
+    pages = {"btn_profile": profile, "btn_my_bids": my_bids, "btn_new_bids": new_bids,
+             "btn_draws": draws_menu, "btn_how": how_it_works, "btn_language": language_menu}
+    await pages[i18n.key_for(update.message.text)](update, context)
     return ConversationHandler.END
 
 
@@ -186,12 +169,11 @@ async def restart(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
 
 def get_handler() -> ConversationHandler:
-    menu = "|".join(re.escape(t) for t in kb.MENU_BUTTONS)
     return ConversationHandler(
         entry_points=[CallbackQueryHandler(begin, pattern=rf"^{re.escape(kb.CB_BID_PREFIX)}\d+(:[a-z]+)?$")],
         states={
             AMOUNT: [
-                MessageHandler(filters.Regex(f"^({menu})$"), menu_switch),
+                MessageHandler(filters.Regex(i18n.menu_pattern()), menu_switch),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, got_amount),
             ],
         },

@@ -6,6 +6,7 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Mess
 
 import browse
 import keyboards as kb
+import i18n
 
 from concurrency import PerUserProcessor
 from handlers import place_bid, register
@@ -20,6 +21,7 @@ from handlers.new_bids import new_bids
 from handlers.orders import view_orders
 from handlers.profile import profile, profile_back
 from handlers.start import help_cmd, start, unknown
+from handlers.language import language_from_settings, language_menu, set_language
 
 from dotenv import load_dotenv
 
@@ -27,6 +29,12 @@ load_dotenv()
 
 
 logging.basicConfig(format="%(asctime)s %(name)s %(levelname)s: %(message)s", level=logging.INFO)
+
+# Bottom-menu buttons. Labels are matched in every language (see i18n.py).
+MENU_HANDLERS = {
+    "btn_profile": profile, "btn_my_bids": my_bids, "btn_new_bids": new_bids,
+    "btn_draws": draws_menu, "btn_how": how_it_works, "btn_language": language_menu,
+}
 
 
 def main() -> None:
@@ -42,13 +50,12 @@ def main() -> None:
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_cmd))
 
-    # Main menu buttons
-    app.add_handler(MessageHandler(filters.Regex(f"^{kb.PROFILE}$"), profile))
-    app.add_handler(MessageHandler(filters.Regex(f"^{kb.MY_BIDS}$"), my_bids))
-    app.add_handler(MessageHandler(filters.Regex(f"^{kb.NEW_BIDS}$"), new_bids))
-    app.add_handler(MessageHandler(filters.Regex(f"^{kb.DRAWS}$"), draws_menu))
-    app.add_handler(MessageHandler(filters.Regex(f"^{kb.HOW_IT_WORKS}$"), how_it_works))
-    app.add_handler(CallbackQueryHandler(go_new, pattern=f"^{kb.CB_GO_NEW}$"))
+    for key, handler in MENU_HANDLERS.items():
+        app.add_handler(MessageHandler(filters.Regex(i18n.pattern(key)), handler))
+
+    # Language
+    app.add_handler(CallbackQueryHandler(set_language, pattern=f"^{kb.CB_LANG_PREFIX}"))
+    app.add_handler(CallbackQueryHandler(language_from_settings, pattern=f"^{kb.CB_LANG_MENU}$"))
 
     # Buttons under the profile page
     app.add_handler(CallbackQueryHandler(view_orders, pattern=f"^{kb.CB_ORDERS}$"))

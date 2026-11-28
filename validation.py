@@ -6,21 +6,21 @@ NUMBER_RE = re.compile(r"\d{1,12}(\.\d+)?")
 MIN_BID = Decimal("0.01")
 
 
-def parse_bid(text: str, max_bid) -> tuple[str | None, str | None]:
-    """Return (amount, None) with amount as a 2-decimal string like "5.00",
-    or (None, friendly_error_message).
+def parse_bid(text: str, max_bid):
+    """Return (amount, None) with amount like "5.00", or (None, (code, params)).
 
-    Accepted: 1, 11, 12.5, 1.2, 0.33 ...   Rejected: 1.222, 0.00, 0.001, abc, -5
+    Codes (translated in i18n as err_<code>): nan, dec, min, max.
+    Accepted: 1, 11, 12.5, 1.2, 0.33   Rejected: 1.222, 0.00, 0.001, abc, -5
     """
     text = text.strip()
     if not NUMBER_RE.fullmatch(text):
-        return None, "That doesn't look like a valid amount. Type a number like 5, 12.5 or 0.33."
+        return None, ("nan", {})
     if "." in text and len(text.split(".")[1]) > 2:
-        return None, "Please use at most 2 decimal places (like 1.25, not 1.222)."
+        return None, ("dec", {})
     amount = Decimal(text)
     if amount < MIN_BID:
-        return None, f"The bid must be at least {MIN_BID} ETB."
+        return None, ("min", {"min": MIN_BID})
     top = Decimal(str(max_bid))
     if amount > top:
-        return None, f"The highest bid allowed for this item is {top:,.2f} ETB."
+        return None, ("max", {"max": f"{top:,.2f}"})
     return f"{amount:.2f}", None

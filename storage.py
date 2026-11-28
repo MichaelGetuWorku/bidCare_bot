@@ -128,3 +128,19 @@ def place_bid(telegram_id: int, draw_id: int, draw_title: str, amount: str, fee)
 def get_user_bid(telegram_id: int, draw_id: int) -> dict | None:
     """The user's bid on this item, or None."""
     return next((b for b in get_bids(telegram_id) if b.get("draw_id") == draw_id), None)
+
+
+# ---- language preference (kept separately so it works before registration) ----
+def has_lang(telegram_id: int) -> bool:
+    return "lang" in _load().get("_prefs", {}).get(str(telegram_id), {})
+
+
+def get_lang(telegram_id: int) -> str:
+    return _load().get("_prefs", {}).get(str(telegram_id), {}).get("lang", "en")
+
+
+def set_lang(telegram_id: int, lang: str) -> None:
+    with _lock:
+        data = _load()
+        data.setdefault("_prefs", {}).setdefault(str(telegram_id), {})["lang"] = lang
+        _save(data)
