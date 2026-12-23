@@ -8,7 +8,6 @@ import cleanup
 import keyboards as kb
 import storage
 from i18n import lang_of, t
-import browse
 
 # Edit these to match your legal pages.
 TERMS_URL = "https://onebid.et/terms"
@@ -22,8 +21,3 @@ async def how_it_works(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         update, context, t("how_text", lang), title=t("btn_how", lang), parse_mode=ParseMode.HTML,
         reply_markup=kb.how_inline(registered, TERMS_URL, PRIVACY_URL, lang),
     )
-
-async def go_new(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """“Start bidding” button: jump to New Bids."""
-    await update.callback_query.answer()
-    await browse.show(update, context, "new")

@@ -1,4 +1,8 @@
-"""Bid flow: tap “Place a bid” under an item, then type an amount."""
+"""Bid flow: tap “Place a bid” under an item, then type an amount.
+
+Money and bids live in the backend (see data_source.py): the fee check, the charge and the
+one-bid-per-item rule are enforced there, in one database transaction.
+"""
 import html
 import re
 import warnings
@@ -15,9 +19,11 @@ from telegram.warnings import PTBUserWarning
 import browse
 import catalog
 import cleanup
+import data_source
 import i18n
 import keyboards as kb
-import storage
+import storage  # local registration mirror
+from data_source import ServiceUnavailable
 from handlers.draws import draws_menu
 from handlers.how_it_works import how_it_works
 from handlers.language import language_menu
@@ -39,14 +45,15 @@ def _money(value) -> str:
     return f"{Decimal(str(value)):,.2f}"
 
 
-async def _ask(update, context, draw: dict, error: str | None = None) -> int:
+async def _ask(update, context, draw: dict, error: str | None = None, balance: Decimal | None = None) -> int:
     lang = lang_of(update)
     if error:
         text = t("bid_try", lang, error=error)
     else:
+        if balance is None:
+            balance = await data_source.get_balance(update.effective_user.id)
         text = t("bid_prompt", lang, title=html.escape(draw["title"]), id=draw["id"], min=MIN_BID,
-                 max=_money(draw["max_bid"]), fee=f"{draw['fee']:g}",
-                 balance=_money(storage.get_balance(update.effective_user.id)))
+                 max=_money(draw["max_bid"]), fee=f"{draw['fee']:g}", balance=_money(balance))
     await cleanup.send(update, context, text, title=t("hdr_bid", lang), parse_mode=HTML,
                        reply_markup=kb.cancel_inline(lang))
     return AMOUNT
@@ -67,6 +74,12 @@ async def _already_bid(update, context, draw: dict, bid: dict | None, view: str)
     text = t("bid_already", lang, title=title, amount=bid["amount"]) if bid else t("bid_already_na", lang, title=title)
     await cleanup.send(update, context, text, title=t("hdr_bid", lang), parse_mode=HTML,
                        reply_markup=kb.already_bid_inline(view, lang))
+
+
+async def _unavailable(update, context, view: str) -> None:
+    lang = lang_of(update)
+    await cleanup.send(update, context, t("err_service", lang), title=t("hdr_bid", lang),
+                       reply_markup=kb.retry_inline(view, lang))
 
 
 def _forget(context) -> None:
@@ -91,19 +104,23 @@ async def begin(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         return ConversationHandler.END
     await query.answer()
 
-    existing = storage.get_user_bid(uid, draw["id"])
-    if existing:  # one bid per item
-        await _already_bid(update, context, draw, existing, view)
+    try:
+        existing = await data_source.get_user_bid(uid, draw["id"], lang)
+        if existing:  # one bid per item
+            await _already_bid(update, context, draw, existing, view)
+            return ConversationHandler.END
+        balance = await data_source.get_balance(uid)
+    except ServiceUnavailable:
+        await _unavailable(update, context, view)
         return ConversationHandler.END
 
-    balance = storage.get_balance(uid)
     if balance < Decimal(str(draw["fee"])):
         await _low_balance(update, context, draw, balance, view)
         return ConversationHandler.END
 
     context.user_data["bid_draw"] = draw["id"]
     context.user_data["bid_view"] = view
-    return await _ask(update, context, draw)
+    return await _ask(update, context, draw, balance=balance)
 
 
 async def got_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
@@ -120,23 +137,36 @@ async def got_amount(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         return await _ask(update, context, draw, t(f"err_{code}", lang, **params))
 
     view = context.user_data.get("bid_view", "new")
-    result = storage.place_bid(uid, draw["id"], draw["title"], amount, draw["fee"])
-    if result == "already_bid":  # e.g. a double tap or a second device
+    try:
+        result, info = await data_source.place_bid(uid, draw, amount)
+        if result == "already_bid":  # e.g. a double tap or a second device
+            _forget(context)
+            await _already_bid(update, context, draw, await data_source.get_user_bid(uid, draw["id"], lang), view)
+            return ConversationHandler.END
+        if result == "low_balance":
+            _forget(context)
+            balance = Decimal(info["balance"]) if info.get("balance") is not None else await data_source.get_balance(uid)
+            await _low_balance(update, context, draw, balance, view)
+            return ConversationHandler.END
+    except ServiceUnavailable:
         _forget(context)
-        await _already_bid(update, context, draw, storage.get_user_bid(uid, draw["id"]), view)
-        return ConversationHandler.END
-    if result == "low_balance":
-        _forget(context)
-        await _low_balance(update, context, draw, storage.get_balance(uid), view)
-        return ConversationHandler.END
-    if result != "ok":
-        _forget(context)
-        await cleanup.send(update, context, t("bid_wrong", lang))
+        await _unavailable(update, context, view)
         return ConversationHandler.END
 
     _forget(context)
+    if result == "closed":
+        await cleanup.send(update, context, t("al_closed", lang), title=t("hdr_bid", lang),
+                           reply_markup=kb.retry_inline(view, lang))
+        return ConversationHandler.END
+    if result == "blocked":
+        await cleanup.send(update, context, t("reg_blocked", lang))
+        return ConversationHandler.END
+    if result != "ok":
+        await cleanup.send(update, context, t("bid_wrong", lang))
+        return ConversationHandler.END
+
     await cleanup.send(update, context, t("bid_ok", lang, amount=amount, title=draw["title"], id=draw["id"],
-                                           fee=f"{draw['fee']:g}", balance=_money(storage.get_balance(uid))))
+                                           fee=f"{draw['fee']:g}", balance=_money(info["balance"])))
     return ConversationHandler.END
 
 

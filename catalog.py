@@ -6,6 +6,8 @@ from pathlib import Path
 
 from telegram.ext import ContextTypes
 
+import http_client
+
 from api import EAT
 from i18n import t
 
@@ -38,7 +40,8 @@ def find(context: ContextTypes.DEFAULT_TYPE, draw_id: int) -> dict | None:
 
 # ---- formatting helpers ----
 def is_open(draw: dict) -> bool:
-    return draw["draw_date"] > datetime.now(timezone.utc)
+    """Can people still bid? Bidding stops before the draw time (BID_CUTOFF_MINUTES on the backend)."""
+    return draw.get("closes_at", draw["draw_date"]) > datetime.now(timezone.utc)
 
 
 def countdown(dt: datetime, lang: str = "en") -> str:
@@ -77,7 +80,7 @@ def caption_full(draw: dict, lang: str = "en") -> str:
         "",
         t("c_id", lang, id=draw["id"]),
         t("c_date", lang, when=fmt_dt(draw["draw_date"], lang)),
-        t("c_closes", lang, left=countdown(draw["draw_date"], lang)) if is_open(draw) else t("c_closed", lang),
+        t("c_closes", lang, left=countdown(draw.get("closes_at", draw["draw_date"]), lang)) if is_open(draw) else t("c_closed", lang),
         t("c_fee", lang, fee=f"{draw['fee']:g}"),
         t("c_range", lang, max=money(draw["max_bid"])),
         "",
@@ -113,21 +116,26 @@ def caption_past(item: dict, lang: str = "en") -> str:
 
 
 def _placed(bid: dict, lang: str) -> str:
-    try:  # stored as UTC "YYYY-MM-DD HH:MM"
-        return fmt_dt(datetime.strptime(bid["placed_at"], "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc), lang)
-    except (KeyError, TypeError, ValueError):
+    raw = bid.get("placed_at")
+    try:
+        try:  # from the backend: ISO 8601, e.g. 2026-11-28T15:00:00Z
+            when = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        except ValueError:  # local file: UTC "YYYY-MM-DD HH:MM"
+            when = datetime.strptime(raw, "%Y-%m-%d %H:%M")
+        return fmt_dt(when if when.tzinfo else when.replace(tzinfo=timezone.utc), lang)
+    except (TypeError, ValueError):
         return "—"
 
 
 def _bid_status(item: dict, lang: str) -> str:
     bid, draw, past = item["bid"], item.get("draw"), item.get("past")
     if past:
-        if past["winning_bid"] == bid["amount"]:
+        if item.get("won", past["winning_bid"] == bid["amount"]):  # the backend says who won
             return t("c_won", lang)
         return t("c_done", lang, bid=past["winning_bid"])
     if draw:
         if is_open(draw):
-            return t("c_active", lang, left=countdown(draw["draw_date"], lang))
+            return t("c_active", lang, left=countdown(draw.get("closes_at", draw["draw_date"]), lang))
         return t("c_await", lang)
     return t("c_na", lang)
 
@@ -168,3 +176,15 @@ def remember(context: ContextTypes.DEFAULT_TYPE, key: str, message) -> None:
     """Cache Telegram's file_id so the picture isn't uploaded again."""
     if message is not True and getattr(message, "photo", None):
         context.bot_data.setdefault("file_ids", {})[key] = message.photo[-1].file_id
+
+
+async def resolve(source):
+    """Telegram's servers can't open http://127.0.0.1/... (your own computer), so for photo
+    URLs we download the picture and upload the bytes. The file_id is cached afterwards,
+    so each picture is only downloaded once. File ids and local paths pass through."""
+    if isinstance(source, str) and source.startswith(("http://", "https://")):
+        async with http_client.client(source, 15) as client:
+            resp = await client.get(source)
+            resp.raise_for_status()
+            return resp.content
+    return source

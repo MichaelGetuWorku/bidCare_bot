@@ -4,25 +4,27 @@ import os
 
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, MessageHandler, filters
 
+import backend_client
 import browse
-import keyboards as kb
 import i18n
-
+import notifier
+import keyboards as kb
 from concurrency import PerUserProcessor
 from handlers import place_bid, register
 from handlers.account_settings import account_settings
 from handlers.auction_history import view_history
+from handlers import deposit as deposit_flow
 from handlers.deposit import deposit, deposit_demo
+from handlers.offers import ask_buy, confirm_buy, offers
 from handlers.dev_tools import sticker_id
 from handlers.draws import draws_back, draws_menu, show_past, show_upcoming
-from handlers.how_it_works import go_new, how_it_works
+from handlers.how_it_works import how_it_works
+from handlers.language import language_from_settings, language_menu, set_language
 from handlers.my_bids import my_bids
 from handlers.new_bids import new_bids
 from handlers.orders import view_orders
 from handlers.profile import profile, profile_back
 from handlers.start import help_cmd, start, unknown
-from handlers.language import language_from_settings, language_menu, set_language
-
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -37,15 +39,32 @@ MENU_HANDLERS = {
 }
 
 
+async def on_startup(app: Application) -> None:
+    await backend_client.log_status()  # tells you if registrations will reach the backend
+    notifier.start(app)                # delivers "you won" / "result" / "extended" messages
+
+
+async def on_shutdown(app: Application) -> None:
+    await notifier.stop(app)
+
+
 def main() -> None:
     token = os.environ.get("BOT_TOKEN")
     if not token:
         raise SystemExit("Set the BOT_TOKEN environment variable first.")
 
     # Many users at once; each user's own taps stay in order.
-    app = Application.builder().token(token).concurrent_updates(PerUserProcessor(256)).build()
+    builder = Application.builder().token(token).concurrent_updates(PerUserProcessor(256)).post_init(on_startup).post_shutdown(on_shutdown)
+    # Optional: if Telegram is blocked on your network, route the bot through a proxy.
+    # .env:  BOT_PROXY=http://127.0.0.1:8080   or   socks5://127.0.0.1:1080  (needs: pip install "httpx[socks]")
+    proxy = os.environ.get("BOT_PROXY", "").strip()
+    if proxy:
+        builder = builder.proxy(proxy).get_updates_proxy(proxy)
+        logging.info("Telegram requests go through the proxy from BOT_PROXY.")
+    app = builder.connect_timeout(20).get_updates_connect_timeout(20).build()
 
     app.add_handler(register.get_handler())    # first, so it owns the Register button
+    app.add_handler(deposit_flow.get_handler())  # "I sent the money": amount + receipt photo
     app.add_handler(place_bid.get_handler())   # bidding flow
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_cmd))
@@ -63,6 +82,9 @@ def main() -> None:
     app.add_handler(CallbackQueryHandler(account_settings, pattern=f"^{kb.CB_SETTINGS}$"))
     app.add_handler(CallbackQueryHandler(deposit, pattern=f"^{kb.CB_DEPOSIT}$"))
     app.add_handler(CallbackQueryHandler(deposit_demo, pattern=f"^{kb.CB_DEPOSIT_DEMO}$"))
+    app.add_handler(CallbackQueryHandler(offers, pattern=f"^{kb.CB_OFFERS}$"))
+    app.add_handler(CallbackQueryHandler(ask_buy, pattern=rf"^{kb.CB_BUY}\d+$"))
+    app.add_handler(CallbackQueryHandler(confirm_buy, pattern=rf"^{kb.CB_BUY_YES}\d+$"))
     app.add_handler(CallbackQueryHandler(profile_back, pattern=f"^{kb.CB_BACK}$"))
 
     # Draws menu

@@ -94,9 +94,10 @@ async def _send_card(update: Update, context: Ctx, view: View, page: int) -> Non
     chat = update.effective_chat
     for key, source in catalog.photo_sources(context, item):
         try:
-            msg = await chat.send_photo(photo=source, caption=text, parse_mode=ParseMode.HTML, reply_markup=markup)
-        except TelegramError as e:
-            log.warning("Photo %s failed (%s), trying next option", key, e)
+            photo = await catalog.resolve(source)
+            msg = await chat.send_photo(photo=photo, caption=text, parse_mode=ParseMode.HTML, reply_markup=markup)
+        except Exception as e:  # download or Telegram problem: try the next picture option
+            log.warning("Photo %s failed (%s: %s), trying next option", key, type(e).__name__, e)
             continue
         catalog.remember(context, key, msg)
         cleanup.track(context, msg.message_id)
@@ -135,16 +136,17 @@ async def change_page(update: Update, context: Ctx) -> None:
     item, text, markup = _card(context, view, page, lang)
     for pkey, source in catalog.photo_sources(context, item):
         try:
+            media = await catalog.resolve(source)
             edited = await query.edit_message_media(
-                InputMediaPhoto(media=source, caption=text, parse_mode=ParseMode.HTML), reply_markup=markup)
+                InputMediaPhoto(media=media, caption=text, parse_mode=ParseMode.HTML), reply_markup=markup)
         except BadRequest as e:
             if "not modified" in str(e).lower():
                 await query.answer()
                 return
             log.warning("Photo %s failed (%s), trying next option", pkey, e)
             continue
-        except TelegramError as e:
-            log.warning("Edit failed (%s)", e)
+        except Exception as e:  # download or Telegram problem
+            log.warning("Edit/photo %s failed (%s: %s)", pkey, type(e).__name__, e)
             continue
         catalog.remember(context, pkey, edited)
         await query.answer()

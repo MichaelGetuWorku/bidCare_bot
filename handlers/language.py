@@ -2,6 +2,7 @@
 from telegram import Update
 from telegram.ext import ContextTypes
 
+import backend_client
 import cleanup
 import i18n
 import keyboards as kb
@@ -40,6 +41,12 @@ async def set_language(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     uid = update.effective_user.id
     storage.set_lang(uid, lang)
     if storage.is_registered(uid):
+        if backend_client.enabled():  # best effort: the local choice already works
+            try:
+                await backend_client.set_language(uid, lang)
+            except backend_client.BackendError as e:
+                import logging
+                logging.getLogger("bidcare").warning("Could not sync language to backend: %s", e)
         # New message so the bottom menu is re-sent in the new language.
         await cleanup.send(update, context, t("lang_set", lang))
     else:

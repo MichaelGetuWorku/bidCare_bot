@@ -1,22 +1,16 @@
 """Draw API client.
 
-Set API_URL (and optionally API_KEY) to use a real API. Without API_URL the bot
-uses built-in mock data, with a short delay so the loading screen is visible.
+With BACKEND_URL set (and BOT_API_KEY), items come from the Django backend:
+    GET {BACKEND_URL}/draws/open?lang=am     open draws
+    GET {BACKEND_URL}/draws/past?lang=am     completed draws with winners
+Without BACKEND_URL the bot uses built-in mock data (with a short delay so the
+loading screen is visible). Both read the environment when called, so the order
+in which .env is loaded does not matter.
 
-Expected response: a JSON list (or {"draws": [...]}) of items like
-  {
-    "id": 1001,
-    "title": "Luxury Perfume 100 ml",
-    "description": "Eau de parfum, 100 ml",
-    "image": "https://cdn.example.com/1001.jpg",   # URL (or a local path)
-    "fee": 30,
-    "draw_date": "2026-11-26T18:00:00+03:00",       # ISO 8601 with offset
-    "max_bid": 12000
-  }
-
-Past draws (fetch_past_draws) are items like
-  {"id": 2001, "title": "...", "image": "...", "winner": "Selam M.",
-   "winning_bid": "3.47", "announced_at": "2026-11-18T18:00:00+03:00", "bids_count": 412}
+Open draw:  {"id", "title", "description", "image" (URL), "fee": "30.00",
+             "draw_date": ISO 8601, "max_bid": "100.00"}
+Past draw:  {"id", "title", "description", "image", "winner": "Selam M.",
+             "winning_bid": "3.47", "announced_at": ISO 8601, "bids_count": null | int}
 """
 import asyncio
 import logging
@@ -26,11 +20,11 @@ from decimal import Decimal
 
 import httpx
 
+import http_client
+
 log = logging.getLogger("bidcare.api")
 
 EAT = timezone(timedelta(hours=3), "EAT")  # East Africa Time (Addis Ababa)
-API_URL = os.environ.get("API_URL")
-API_KEY = os.environ.get("API_KEY")
 TIMEOUT = 10.0
 
 
@@ -53,7 +47,9 @@ def _normalize(raw: dict) -> dict | None:
             "image": raw.get("image") or raw.get("image_url"),
             "fee": float(raw["fee"]),
             "draw_date": when,
-            "max_bid": float(raw.get("max_bid") or 1_000_000),
+            # new bids stop here (the backend says when; older backends: the draw time)
+            "closes_at": _parse_date(raw["bidding_closes_at"]) if raw.get("bidding_closes_at") else when,
+            "max_bid": float(raw.get("max_bid") or 100),
         }
     except (KeyError, TypeError, ValueError) as e:
         log.warning("Skipping invalid item %r: %s", raw, e)
@@ -110,33 +106,38 @@ async def _mock() -> list[dict]:
 
     return [
         {"id": 1001, "title": "Luxury Perfume 100 ml", "description": "Eau de parfum with floral and woody notes. Long-lasting, 100 ml bottle.",
-         "image": "assets/draws/1001.jpg", "fee": 30, "draw_date": at(2, 18), "max_bid": 12000},
+         "image": "assets/draws/1001.jpg", "fee": 30, "draw_date": at(2, 18), "max_bid": 100},
         {"id": 1002, "title": "Lipstick Collection", "description": "Set of 6 long-wear matte lipsticks in everyday and statement shades.",
-         "image": "assets/draws/1002.jpg", "fee": 20, "draw_date": at(1, 20), "max_bid": 4500},
+         "image": "assets/draws/1002.jpg", "fee": 20, "draw_date": at(1, 20), "max_bid": 100},
         {"id": 1003, "title": "Eyeshadow Palette Pro", "description": "12 highly pigmented matte and shimmer shades.",
-         "image": "assets/draws/1003.jpg", "fee": 25, "draw_date": at(5, 15), "max_bid": 6000},
+         "image": "assets/draws/1003.jpg", "fee": 25, "draw_date": at(5, 15), "max_bid": 100},
         {"id": 1004, "title": "Skincare Glow Set", "description": "Cleanser, brightening serum and moisturizer for glowing skin.",
-         "image": "assets/draws/1004.jpg", "fee": 40, "draw_date": at(12, 12), "max_bid": 15000},
+         "image": "assets/draws/1004.jpg", "fee": 40, "draw_date": at(12, 12), "max_bid": 100},
         {"id": 1005, "title": "Makeup Brush Set", "description": "12 soft synthetic brushes for face and eyes, with travel case.",
-         "image": "assets/draws/1005.jpg", "fee": 15, "draw_date": at(1, 9), "max_bid": 3500},
+         "image": "assets/draws/1005.jpg", "fee": 15, "draw_date": at(1, 9), "max_bid": 100},
     ]
 
 
-async def _get_json(path_suffix: str = "", lang: str = "en"):
-    """GET the API. The user's language goes as ?lang=xx and Accept-Language."""
-    headers = {"Accept-Language": lang}
-    if API_KEY:
-        headers["Authorization"] = f"Bearer {API_KEY}"
+def _base() -> str:
+    return os.environ.get("BACKEND_URL", "").rstrip("/")
+
+
+async def _get_json(path: str, lang: str = "en"):
+    """GET the backend. The user's language goes as ?lang=xx and Accept-Language."""
+    headers = {"Accept-Language": lang, "Authorization": f"Bearer {os.environ.get('BOT_API_KEY', '')}"}
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            resp = await client.get(API_URL.rstrip("/") + path_suffix, headers=headers, params={"lang": lang})
+        async with http_client.client(_base(), TIMEOUT) as client:
+            resp = await client.get(_base() + path, headers=headers, params={"lang": lang})
             resp.raise_for_status()
             return resp.json()
     except httpx.TimeoutException as e:
         raise ApiError("timeout") from e
     except httpx.HTTPStatusError as e:
+        if e.response.status_code == 401:
+            log.error("Backend rejected the key: BOT_API_KEY must match in both .env files")
         raise ApiError("http", e.response.status_code) from e
     except (httpx.HTTPError, ValueError) as e:
+        log.error("Backend unreachable at %s: %s", _base(), e)
         raise ApiError("network") from e
 
 
@@ -150,12 +151,12 @@ def _as_list(raw) -> list[dict]:
 
 async def fetch_draws(lang: str = "en") -> list[dict]:
     """Open draws (what users can bid on), or raise ApiError.
-    The API should return title/description in `lang` (falling back to English)."""
-    raw = await _mock() if not API_URL else await _get_json(lang=lang)
+    The backend returns title/description in `lang` (falling back to English)."""
+    raw = await _mock() if not _base() else await _get_json("/draws/open", lang)
     return [d for d in (_normalize(r) for r in _as_list(raw)) if d]
 
 
 async def fetch_past_draws(lang: str = "en") -> list[dict]:
-    """Completed draws with winners (real API: GET {API_URL}/past), or raise ApiError."""
-    raw = await _mock_past() if not API_URL else await _get_json("/past", lang)
+    """Completed draws with winners, or raise ApiError."""
+    raw = await _mock_past() if not _base() else await _get_json("/draws/past", lang)
     return [d for d in (_normalize_past(r) for r in _as_list(raw)) if d]

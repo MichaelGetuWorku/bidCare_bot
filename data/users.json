@@ -1,0 +1,37 @@
+{
+  "6301096715": {
+    "name": "Soul",
+    "phone": "+251717973321",
+    "username": "Isgoblin",
+    "registered_at": "2026-12-21",
+    "balance": 0,
+    "orders": [],
+    "bids": []
+  },
+  "_prefs": {
+    "570151984": {
+      "lang": "en"
+    },
+    "510743594": {
+      "lang": "en"
+    }
+  },
+  "570151984": {
+    "name": "Sisyphus",
+    "phone": "251913402245",
+    "username": "Neardgasem",
+    "registered_at": "2026-12-21",
+    "balance": 0,
+    "orders": [],
+    "bids": []
+  },
+  "510743594": {
+    "name": "Michael",
+    "phone": "251967829190",
+    "username": "scambagdad",
+    "registered_at": "2026-12-21",
+    "balance": 0,
+    "orders": [],
+    "bids": []
+  }
+}

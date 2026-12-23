@@ -66,8 +66,15 @@ async def edit(update: Update, text: str, markup=None, **kwargs) -> None:
     try:
         await query.edit_message_text(text, reply_markup=markup, **kwargs)
     except BadRequest as e:
-        if "not modified" not in str(e).lower():
-            raise
+        reason = str(e).lower()
+        if "not modified" in reason:
+            return
+        if "no text in the message" in reason:
+            # The button was on a photo message (e.g. an announcement). A photo can't become a text
+            # screen, so leave it in the chat and show the screen as a new message below it.
+            await query.message.chat.send_message(text, reply_markup=markup, **kwargs)
+            return
+        raise
 
 
 async def add(update: Update, context: ContextTypes.DEFAULT_TYPE, text: str, **kwargs):
