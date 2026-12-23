@@ -14,7 +14,7 @@ import storage
 LANGS = ("en", "am")
 DEFAULT = "en"
 LANG_LABELS = {"en": "🇬🇧 English", "am": "🇪🇹 አማርኛ"}
-MENU_KEYS = ("btn_profile", "btn_my_bids", "btn_new_bids", "btn_draws", "btn_how", "btn_language")
+MENU_KEYS = ("btn_profile", "btn_my_bids", "btn_new_bids", "btn_draws", "btn_how", "btn_language", "btn_offers")
 
 _T = [
     # ---- bottom menu buttons ----
@@ -25,6 +25,7 @@ _T = [
     ("btn_draws", "🏆 Draws", "🏆 ዕጣዎች"),
     ("btn_how", "ℹ️ How it works", "ℹ️ እንዴት ይሰራል"),
     ("btn_language", "🌐 Language", "🌐 ቋንቋ"),
+    ("btn_offers", "🎁 Buy it for less", "🎁 በቅናሽ ይግዙ"),
     ("btn_share", "📱 Share my contact", "📱 ስልኬን አጋራ"),
     ("menu_title", "📋 Menu", "📋 ምናሌ"),
     # ---- inline buttons ----
@@ -226,16 +227,16 @@ _T = [
      "❌ <b>ገንዘብ ማስገባት አልጸደቀም</b>\n\nየ{amount} ብር ገንዘብ ማስገባትዎን ማጽደቅ አልቻልንም።{reason}\n\nእባክዎ ደረሰኙን ያረጋግጡ እና እንደገና ይሞክሩ፣ ወይም ያግኙን።"),
     ("n_dep_reason", "\nReason: {reason}", "\nምክንያት፦ {reason}"),
     # ---- second chance (buy at a discount) ----
-    ("b_offers", "🎁 Second chance offers", "🎁 ሁለተኛ ዕድል ቅናሾች"),
+    ("b_offers", "🎁 Buy it for less", "🎁 በቅናሽ ይግዙ"),
     ("b_buy", "🛒 Buy for {price} ETB", "🛒 በ{price} ብር ግዛ"),
     ("b_buy_yes", "✅ Yes, buy now", "✅ አዎ፣ አሁን ግዛ"),
-    ("b_back_offers", "⬅️ Back to offers", "⬅️ ወደ ቅናሾች ተመለስ"),
-    ("n_lost_offer", "\n\n🎁 <b>Second chance:</b> buy it from us for <b>{price} ETB</b> instead of {list_price} ETB (<b>{discount}% off</b>). Offer valid until {date}.",
-     "\n\n🎁 <b>ሁለተኛ ዕድል፦</b> ከ{list_price} ብር ይልቅ በ<b>{price} ብር</b> ከእኛ ይግዙ (<b>{discount}% ቅናሽ</b>)። ቅናሹ እስከ {date} ድረስ ይሰራል።"),
-    ("off_head", "🎁 <b>Second chance offers</b>\n\nDidn't win? Buy the item from us at {discount}% off. The price is taken from your wallet.",
-     "🎁 <b>የሁለተኛ ዕድል ቅናሾች</b>\n\nአላሸነፉም? እቃውን ከእኛ በ{discount}% ቅናሽ ይግዙ። ዋጋው ከቦርሳዎ ይቀነሳል።"),
-    ("off_empty", "You have no offers right now. When you bid on a draw and do not win, you can buy the item here at a discount.",
-     "አሁን ምንም ቅናሽ የለዎትም። በዕጣ ላይ ጨርተው ካላሸነፉ እቃውን እዚህ በቅናሽ መግዛት ይችላሉ።"),
+    ("b_back_offers", "⬅️ Back to Buy it for less", "⬅️ ወደ በቅናሽ ይግዙ ተመለስ"),
+    ("n_lost_offer", "\n\n🎁 <b>Buy it for less:</b> get it from us for <b>{price} ETB</b> instead of {list_price} ETB (<b>{discount}% off</b>). Offer valid until {date}.",
+     "\n\n🎁 <b>በቅናሽ ይግዙ፦</b> ከ{list_price} ብር ይልቅ በ<b>{price} ብር</b> ከእኛ ይግዙ (<b>{discount}% ቅናሽ</b>)። ቅናሹ እስከ {date} ድረስ ይሰራል።"),
+    ("off_head", "🎁 <b>Buy it for less</b>\n\nDidn't win? Buy the item from us at {discount}% off, within one week of the result. You can buy each item once; the price is taken from your wallet.",
+     "🎁 <b>በቅናሽ ይግዙ</b>\n\nአላሸነፉም? ውጤቱ ከወጣ በኋላ በአንድ ሳምንት ውስጥ እቃውን ከእኛ በ{discount}% ቅናሽ ይግዙ። እያንዳንዱን እቃ አንድ ጊዜ መግዛት ይችላሉ፤ ዋጋው ከቦርሳዎ ይቀነሳል።"),
+    ("off_empty", "Nothing to buy for less right now. When you bid on an item and do not win, you can buy it here at a discount for one week.",
+     "አሁን በቅናሽ የሚገዙት ምንም የለም። ጨርተው ካላሸነፉ እቃውን እዚህ ለአንድ ሳምንት በቅናሽ መግዛት ይችላሉ።"),
     ("off_line_open", "🛍 <b>{title}</b>\n<s>{list_price}</s> → <b>{price} ETB</b> ({discount}% off) · until {date}",
      "🛍 <b>{title}</b>\n<s>{list_price}</s> → <b>{price} ብር</b> ({discount}% ቅናሽ) · እስከ {date}"),
     ("off_line_bought", "✅ <b>{title}</b> · {price} ETB · bought, we will deliver it",

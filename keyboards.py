@@ -37,7 +37,7 @@ def main_menu(registered: bool, lang: str = "en") -> ReplyKeyboardMarkup:
     if registered:
         rows = [[t("btn_profile", lang), t("btn_my_bids", lang)],
                 [t("btn_new_bids", lang), t("btn_draws", lang)],
-                [t("btn_how", lang)]]
+                [t("btn_offers", lang), t("btn_how", lang)]]
     else:
         rows = [[t("btn_register", lang)], [t("btn_how", lang), t("btn_language", lang)]]
     return ReplyKeyboardMarkup([[KeyboardButton(x) for x in r] for r in rows],

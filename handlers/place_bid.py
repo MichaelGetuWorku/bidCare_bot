@@ -30,6 +30,7 @@ from handlers.how_it_works import how_it_works
 from handlers.language import language_menu
 from handlers.my_bids import my_bids
 from handlers.new_bids import new_bids
+from handlers.offers import offers
 from handlers.profile import profile
 from handlers.start import start
 from i18n import lang_of, t
@@ -297,7 +298,8 @@ async def menu_switch(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
     """User tapped a menu button mid-bid: leave the bid and open that page."""
     _forget(context)
     pages = {"btn_profile": profile, "btn_my_bids": my_bids, "btn_new_bids": new_bids,
-             "btn_draws": draws_menu, "btn_how": how_it_works, "btn_language": language_menu}
+             "btn_draws": draws_menu, "btn_how": how_it_works, "btn_language": language_menu,
+             "btn_offers": offers}
     await pages[i18n.key_for(update.message.text)](update, context)
     return ConversationHandler.END
 

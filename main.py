@@ -36,6 +36,7 @@ logging.basicConfig(format="%(asctime)s %(name)s %(levelname)s: %(message)s", le
 MENU_HANDLERS = {
     "btn_profile": profile, "btn_my_bids": my_bids, "btn_new_bids": new_bids,
     "btn_draws": draws_menu, "btn_how": how_it_works, "btn_language": language_menu,
+    "btn_offers": offers,
 }
 
 

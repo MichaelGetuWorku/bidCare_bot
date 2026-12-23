@@ -1,4 +1,4 @@
-"""Second chance: customers who bid and did not win can buy the item from us at a discount.
+""""Buy it for less": customers who bid and did not win can buy the item from us at a discount.
 
 The price is taken from the wallet by the backend in one step; if the wallet is short, the customer is
 sent to the deposit screen. Offers also arrive as a button under the "you did not win" message."""
@@ -33,18 +33,25 @@ def _line(o: dict, lang: str) -> str:
 
 
 async def offers(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """The "Buy it for less" screen: opened by the bottom-menu button or by an inline button."""
     lang = lang_of(update)
     try:
         rows = await bc.my_offers(update.effective_user.id, lang)
     except bc.BackendError:
-        await update.callback_query.answer(t("err_service", lang), show_alert=True)
+        if update.callback_query:
+            await update.callback_query.answer(t("err_service", lang), show_alert=True)
+        else:
+            await cleanup.send(update, context, t("err_service", lang))
         return
-    if not rows:
-        await cleanup.edit(update, t("off_empty", lang), kb.offers_inline([], lang))
-        return
-    pct = rows[0]["discount_percent"]
-    text = t("off_head", lang, discount=pct) + "\n\n" + "\n\n".join(_line(o, lang) for o in rows)
-    await cleanup.edit(update, text, kb.offers_inline(rows, lang), parse_mode=HTML)
+    if rows:
+        text = t("off_head", lang, discount=rows[0]["discount_percent"]) + "\n\n" + "\n\n".join(_line(o, lang) for o in rows)
+    else:
+        text = t("off_empty", lang)
+    if update.callback_query:
+        await cleanup.edit(update, text, kb.offers_inline(rows, lang), parse_mode=HTML)
+    else:
+        await cleanup.send(update, context, text, title=t("btn_offers", lang), parse_mode=HTML,
+                           reply_markup=kb.offers_inline(rows, lang))
 
 
 async def _find(uid: int, offer_id: int, lang: str) -> dict | None:
