@@ -18,6 +18,11 @@ CB_BUY_YES = "buyok:"    # buyok:<offer id>        -> buys
 CB_BACK = "back_profile"
 CB_BID_PREFIX = "bid:"
 CB_BID_CANCEL = "bid_cancel"
+CB_CART_ADD = "cart:add"
+CB_CART_REMOVE = "cart:rm:"   # cart:rm:<amount>
+CB_CART_CLEAR = "cart:clear"
+CB_CART_PAY = "cart:pay"
+CB_CART_BACK = "cart:back"
 CB_PG = "pg:"        # pg:<view>:<page>
 CB_RF = "rf:"        # rf:<view>
 CB_NOOP = "noop"
@@ -77,6 +82,32 @@ def back_inline(lang: str = "en") -> InlineKeyboardMarkup:
 
 def cancel_inline(lang: str = "en") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[Btn(t("b_cancel_bid", lang), callback_data=CB_BID_CANCEL)]])
+
+
+def cart_inline(amounts: list, total: str, left: int, lang: str = "en") -> InlineKeyboardMarkup:
+    """The unpaid bids: add one, remove one, cancel all, or pay."""
+    rows = []
+    if left > 0:
+        rows.append([Btn(t("b_cart_add", lang, left=left), callback_data=CB_CART_ADD)])
+    removes = [Btn(t("b_cart_rm", lang, amount=a), callback_data=f"{CB_CART_REMOVE}{a}") for a in amounts]
+    rows += [removes[i:i + 2] for i in range(0, len(removes), 2)]
+    rows.append([Btn(t("b_cart_clear", lang), callback_data=CB_CART_CLEAR),
+                 Btn(t("b_cart_pay", lang, total=total), callback_data=CB_CART_PAY)])
+    return InlineKeyboardMarkup(rows)
+
+
+def bid_done_inline(draw_id: int, view: str, left: int, lang: str = "en") -> InlineKeyboardMarkup:
+    rows = []
+    if left > 0:
+        rows.append([Btn(t("b_bid_more", lang, left=left), callback_data=f"{CB_BID_PREFIX}{draw_id}:{view}")])
+    rows.append([Btn(t("b_view_my_bids", lang), callback_data=f"{CB_RF}mine")])
+    rows.append([Btn(t("b_back_items", lang), callback_data=f"{CB_RF}{view}")])
+    return InlineKeyboardMarkup(rows)
+
+
+def cart_back_inline(lang: str = "en") -> InlineKeyboardMarkup:
+    """Under "type another amount": return to the unpaid list without losing it."""
+    return InlineKeyboardMarkup([[Btn(t("b_cart_back", lang), callback_data=CB_CART_BACK)]])
 
 
 def draws_inline(lang: str = "en") -> InlineKeyboardMarkup:

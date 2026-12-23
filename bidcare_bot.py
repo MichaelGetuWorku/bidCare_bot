@@ -1,4 +1,4 @@
-"""BIDCare bot entry point. Run: python bidcare_bot.py (BOT_TOKEN must be set)."""
+"""AdisBeauty bot entry point. Run: python bidcare_bot.py (BOT_TOKEN must be set)."""
 import logging
 import os
 
@@ -55,6 +55,7 @@ def main() -> None:
     app.add_handler(register.get_handler())    # first, so it owns the Register button
     app.add_handler(deposit_flow.get_handler())  # "I sent the money": amount + receipt photo
     app.add_handler(place_bid.get_handler())   # bidding flow
+    app.add_handler(CallbackQueryHandler(place_bid.stale_cart_button, pattern=r"^cart:"))
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_cmd))
 
@@ -91,7 +92,7 @@ def main() -> None:
     # Catch-all (must be last): tidies up anything that isn't a menu button.
     app.add_handler(MessageHandler(filters.ALL & ~filters.COMMAND, unknown))
 
-    logging.info("BIDCare is running. Press Ctrl+C to stop.")
+    logging.info("AdisBeauty is running. Press Ctrl+C to stop.")
     app.run_polling()
 
 

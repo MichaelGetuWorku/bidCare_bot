@@ -26,16 +26,17 @@ async def _fetch_backend(uid: int, lang: str) -> list:
     except backend_client.BackendError as e:
         log.error("Could not load bids from the backend: %s", e)
         raise api.ApiError("network") from e
-    items = []
-    for b in rows:  # newest first (the backend sorts)
-        items.append({
-            "bid": {"amount": b["amount"], "placed_at": b["placed_at"]},
-            "id": b["draw_id"], "title": b["title"], "image": b["image"],
+    items: dict = {}  # one card per item; newest first (the backend sorts)
+    for b in rows:
+        item = items.setdefault(b["draw_id"], {
+            "bids": [], "id": b["draw_id"], "title": b["title"], "image": b["image"],
             "draw": {"draw_date": _when(b["draw_date"])},
             "past": {"winning_bid": b["winning_bid"]} if b["status"] == "announced" else None,
-            "won": b["won"],
+            "won": False,
         })
-    return items
+        item["bids"].append({"amount": b["amount"], "placed_at": b["placed_at"], "won": b["won"]})
+        item["won"] = item["won"] or b["won"]
+    return list(items.values())
 
 
 async def _fetch_local(uid: int, lang: str) -> list:
@@ -50,16 +51,20 @@ async def _fetch_local(uid: int, lang: str) -> list:
         open_draws, past_draws = [], []
     open_by = {d["id"]: d for d in open_draws}
     past_by = {d["id"]: d for d in past_draws}
-    items = []
+    items: dict = {}  # one card per item, newest first
     for bid in reversed(bids):
-        draw, past = open_by.get(bid.get("draw_id")), past_by.get(bid.get("draw_id"))
-        source = draw or past
-        items.append({
-            "bid": bid, "id": bid.get("draw_id"),
-            "title": source["title"] if source else bid.get("draw", "Item"),
-            "draw": draw, "past": past, "image": source.get("image") if source else None,
-        })
-    return items
+        draw_id = bid.get("draw_id")
+        item = items.get(draw_id)
+        if item is None:
+            draw, past = open_by.get(draw_id), past_by.get(draw_id)
+            source = draw or past
+            item = items[draw_id] = {
+                "bids": [], "id": draw_id,
+                "title": source["title"] if source else bid.get("draw", "Item"),
+                "draw": draw, "past": past, "image": source.get("image") if source else None,
+            }
+        item["bids"].append(bid)
+    return list(items.values())
 
 
 async def _fetch(update, context) -> list:

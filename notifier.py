@@ -122,7 +122,7 @@ async def _send_pdf(bot, n: dict) -> None:
     lang = n.get("language") if n.get("language") in LANGS else "en"
     try:
         data = await backend_client.draw_pdf(p["draw_id"], p["pdf"], lang)
-        name = f"BIDCare-draw-{p['draw_id']}-{'bidders' if p['pdf'] == 'locked' else 'ranking'}.pdf"
+        name = f"AdisBeauty-draw-{p['draw_id']}-{'bidders' if p['pdf'] == 'locked' else 'ranking'}.pdf"
         await bot.send_document(chat_id=n["telegram_id"], document=io.BytesIO(data), filename=name,
                                 caption=t("n_pdf_" + p["pdf"], lang, title=_title(p, lang)), parse_mode=ParseMode.HTML)
     except (backend_client.BackendError, TelegramError) as e:

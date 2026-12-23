@@ -127,10 +127,17 @@ def _placed(bid: dict, lang: str) -> str:
         return "—"
 
 
+def _won_bid(item: dict, bid: dict) -> bool:
+    past = item.get("past")
+    if not past:
+        return False
+    return bid.get("won", past["winning_bid"] == bid["amount"])  # the backend says which bid won
+
+
 def _bid_status(item: dict, lang: str) -> str:
-    bid, draw, past = item["bid"], item.get("draw"), item.get("past")
+    draw, past = item.get("draw"), item.get("past")
     if past:
-        if item.get("won", past["winning_bid"] == bid["amount"]):  # the backend says who won
+        if item.get("won") or any(_won_bid(item, b) for b in item["bids"]):
             return t("c_won", lang)
         return t("c_done", lang, bid=past["winning_bid"])
     if draw:
@@ -141,17 +148,20 @@ def _bid_status(item: dict, lang: str) -> str:
 
 
 def caption_bid(item: dict, lang: str = "en") -> str:
-    """My Bids: the user's own bid."""
-    bid, draw = item["bid"], item.get("draw")
+    """My Bids: one card per item, listing all of the user's bids on it."""
+    draw = item.get("draw")
+    bids = sorted(item["bids"], key=lambda b: Decimal(str(b["amount"])))
     lines = [
         f"<b>{_esc(item['title'])}</b>",
         "",
         t("c_id", lang, id=item["id"]),
-        t("c_yourbid", lang, amount=bid["amount"]),
-        t("c_placed", lang, when=_placed(bid, lang)),
+        t("c_yourbids", lang, count=len(bids)),
     ]
+    for n, bid in enumerate(bids, 1):
+        row = t("c_bid_row", lang, n=n, amount=bid["amount"], when=_placed(bid, lang))
+        lines.append(row + (" 🏆" if _won_bid(item, bid) else ""))
     if draw:
-        lines.append(t("c_date_plain", lang, when=fmt_dt(draw["draw_date"], lang)))
+        lines += ["", t("c_date_plain", lang, when=fmt_dt(draw["draw_date"], lang))]
     lines += ["", _bid_status(item, lang)]
     return "\n".join(lines)
 

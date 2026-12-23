@@ -50,37 +50,38 @@ async def get_balance(uid: int) -> Decimal:
     return storage.get_balance(uid)
 
 
-async def get_user_bid(uid: int, draw_id: int, lang: str = "en") -> dict | None:
-    """The user's bid on this item ({"amount": "5.00", ...}) or None."""
+async def get_bid_slots(uid: int, draw_id: int) -> dict:
+    """{"amounts": what the user already paid for on this item, "max": the limit, "remaining": how many more}."""
     if bc.enabled():
         try:
-            return await bc.get_user_bid(uid, draw_id, lang)
+            return await bc.bid_slots(uid, draw_id)
         except bc.BackendError as e:
             raise _unavailable(e)
-    return storage.get_user_bid(uid, draw_id)
+    amounts = sorted((b["amount"] for b in storage.get_bids(uid) if b.get("draw_id") == draw_id), key=Decimal)
+    return {"amounts": amounts, "max": storage.MAX_BIDS, "remaining": max(0, storage.MAX_BIDS - len(amounts))}
 
 
 # backend error code -> result word used by the bid flow
-_BID_ERRORS = {"ALREADY_BID": "already_bid", "INSUFFICIENT_FUNDS": "low_balance", "DRAW_CLOSED": "closed",
-               "DRAW_NOT_FOUND": "closed", "CUSTOMER_BLOCKED": "blocked", "INVALID_AMOUNT": "wrong",
-               "CUSTOMER_NOT_FOUND": "wrong"}
+_BID_ERRORS = {"TOO_MANY_BIDS": "too_many", "DUPLICATE_AMOUNT": "duplicate", "INSUFFICIENT_FUNDS": "low_balance",
+               "DRAW_CLOSED": "closed", "DRAW_NOT_FOUND": "closed", "CUSTOMER_BLOCKED": "blocked",
+               "INVALID_AMOUNT": "wrong", "CUSTOMER_NOT_FOUND": "wrong"}
 
 
-async def place_bid(uid: int, draw: dict, amount: str) -> tuple[str, dict]:
-    """Charge the fee and save the bid. Returns (result, info):
-    ok (info.balance = new balance) | already_bid | low_balance | closed | blocked | wrong."""
+async def place_bids(uid: int, draw: dict, amounts: list[str]) -> tuple[str, dict]:
+    """Charge one fee per bid and save them all, or nothing. Returns (result, info):
+    ok (info.balance = new balance) | too_many | duplicate | low_balance | closed | blocked | wrong."""
     if bc.enabled():
         try:
-            data = await bc.place_bid(uid, draw["id"], amount)
+            data = await bc.place_bids(uid, draw["id"], amounts)
         except bc.BackendError as e:
             if e.code in _BID_ERRORS:
                 return _BID_ERRORS[e.code], e.data
             raise _unavailable(e)
         return "ok", {"balance": Decimal(data["balance"])}
-    result = storage.place_bid(uid, draw["id"], draw["title"], amount, draw["fee"])
+    result = storage.place_bids(uid, draw["id"], draw["title"], amounts, draw["fee"])
     if result == "ok":
         return "ok", {"balance": storage.get_balance(uid)}
-    return {"already_bid": "already_bid", "low_balance": "low_balance"}.get(result, "wrong"), {}
+    return result if result in ("too_many", "duplicate", "low_balance") else "wrong", {}
 
 
 async def get_bid_history(uid: int) -> list[dict]:

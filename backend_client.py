@@ -1,4 +1,4 @@
-"""Client for the BIDCare backend (Django API). Active only when BACKEND_URL is set.
+"""Client for the AdisBeauty backend (Django API). Active only when BACKEND_URL is set.
 
 .env:  BACKEND_URL=http://127.0.0.1:8000/api/v1   and   BOT_API_KEY=<same key as the backend>
 """
@@ -69,18 +69,18 @@ async def get_balance(telegram_id: int) -> str:
     return (await _request("GET", f"/wallet/{telegram_id}"))["balance"]
 
 
-async def get_user_bid(telegram_id: int, draw_id: int, lang: str = "en") -> dict | None:
-    """The customer's bid on a draw, or None."""
-    try:
-        return await _request("GET", f"/customers/{telegram_id}/bids/{draw_id}", params={"lang": lang})
-    except BackendError as e:
-        if e.code == "BID_NOT_FOUND":
-            return None
-        raise
-
-
 async def place_bid(telegram_id: int, draw_id: int, amount: str) -> dict:
     return await _request("POST", "/bids/place", {"telegram_id": telegram_id, "draw_id": draw_id, "amount": amount})
+
+
+async def place_bids(telegram_id: int, draw_id: int, amounts: list[str]) -> dict:
+    """Pay for several bids at once (one fee each); all or nothing."""
+    return await _request("POST", "/bids/place-many", {"telegram_id": telegram_id, "draw_id": draw_id, "amounts": amounts})
+
+
+async def bid_slots(telegram_id: int, draw_id: int) -> dict:
+    """{"amounts": [...], "max": 5, "remaining": n} for one draw."""
+    return await _request("GET", f"/customers/{telegram_id}/bid-slots/{draw_id}")
 
 
 async def my_bids(telegram_id: int, lang: str = "en") -> list:

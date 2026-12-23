@@ -9,6 +9,9 @@ DB_FILE = Path(__file__).parent / "data" / "users.json"
 _lock = threading.Lock()
 
 
+MAX_BIDS = 5  # bids one person may place on one item (the backend has its own setting)
+
+
 def _load() -> dict:
     if not DB_FILE.exists():
         return {}
@@ -98,36 +101,36 @@ def has_bid(telegram_id: int, draw_id: int, amount: str) -> bool:
     )
 
 
-def place_bid(telegram_id: int, draw_id: int, draw_title: str, amount: str, fee) -> str:
-    """Charge the bid fee and save the bid in one step.
+def place_bids(telegram_id: int, draw_id: int, draw_title: str, amounts: list, fee) -> str:
+    """Charge one fee per bid and save all the bids in one step, or nothing.
 
-    Returns "ok", "already_bid", "low_balance" or "no_user".
+    Returns "ok", "too_many", "duplicate", "low_balance" or "no_user".
     """
     with _lock:
         data = _load()
         user = data.get(str(telegram_id))
         if not user:
             return "no_user"
-        if any(b.get("draw_id") == draw_id for b in user.get("bids", [])):
-            return "already_bid"  # one bid per item
+        taken = [Decimal(b["amount"]) for b in user.get("bids", []) if b.get("draw_id") == draw_id]
+        new = [Decimal(a) for a in amounts]
+        if len(taken) + len(new) > MAX_BIDS:
+            return "too_many"
+        if len(set(taken + new)) != len(taken) + len(new):
+            return "duplicate"
         balance, fee = Decimal(str(user.get("balance", 0))), Decimal(str(fee))
-        if balance < fee:
+        if balance < fee * len(new):
             return "low_balance"
-        user["balance"] = f"{balance - fee:.2f}"
-        user.setdefault("bids", []).append({
-            "draw_id": draw_id,
-            "draw": draw_title,
-            "amount": amount,
-            "fee": f"{fee:.2f}",
-            "placed_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M"),
-        })
+        user["balance"] = f"{balance - fee * len(new):.2f}"
+        for amount in amounts:
+            user.setdefault("bids", []).append({
+                "draw_id": draw_id,
+                "draw": draw_title,
+                "amount": amount,
+                "fee": f"{fee:.2f}",
+                "placed_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M"),
+            })
         _save(data)
         return "ok"
-
-
-def get_user_bid(telegram_id: int, draw_id: int) -> dict | None:
-    """The user's bid on this item, or None."""
-    return next((b for b in get_bids(telegram_id) if b.get("draw_id") == draw_id), None)
 
 
 # ---- language preference (kept separately so it works before registration) ----
